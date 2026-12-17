@@ -5077,6 +5077,25 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   }
 </script>
 
-<script>if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}</script>
+<script>
+if('serviceWorker' in navigator && location.protocol.indexOf('http')===0){
+  window.addEventListener('load',function(){
+    var tinha = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(function(reg){
+      var checar=function(){ try{ reg.update(); }catch(e){} };
+      setInterval(checar, 5*60*1000);
+      document.addEventListener('visibilitychange',function(){ if(!document.hidden) checar(); });
+    }).catch(function(){});
+    navigator.serviceWorker.addEventListener('controllerchange',function(){
+      if(!tinha){ tinha=true; return; }   // primeira instalação: nada a avisar
+      if(document.getElementById('banner-upd')) return;
+      var b=document.createElement('div'); b.id='banner-upd';
+      b.style.cssText='position:fixed;left:10px;right:10px;top:10px;z-index:300;display:flex;align-items:center;gap:10px;padding:10px 12px;background:#2a2218;border:2px solid #f0b54a;border-radius:12px;color:#f1e3c0;font:14px sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.6)';
+      b.innerHTML='<div style="flex:1"><b>🔄 Nova versão do jogo</b><br><small>Toque em Atualizar para usar a versão mais recente.</small></div><button style="background:#f0b54a;color:#2b1d0a;border:0;border-radius:8px;padding:8px 14px;font-weight:700" onclick="location.reload()">Atualizar</button>';
+      document.body.appendChild(b);
+    });
+  });
+}
+</script>
 </body>
 </html>
