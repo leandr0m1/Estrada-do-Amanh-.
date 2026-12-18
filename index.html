@@ -677,6 +677,16 @@
   #banner-inst small { display: block; font-size: 11px; opacity: .85; margin-top: 2px; }
   #banner-inst button { margin: 0; flex: none; }
   .apoie-img { width: 100%; border-radius: 10px; display: block; margin-top: 8px; }
+  #nv-ov { display: none; }
+  #nv-ov.nv-ov { position: fixed; inset: 0; z-index: 150; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; padding: 14px; }
+  .nv-in { width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto; background: linear-gradient(#2a2118, #17110b); border: 3px solid #2b2015; border-radius: 14px; padding: 16px; color: #f1e6d3; box-sizing: border-box; }
+  .nv-in h2 { margin: 0 0 8px; font-size: 18px; }
+  .nv-in label { display: block; font-size: 13px; color: #cdbb9f; margin-top: 8px; }
+  .nv-in input { width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 11px; font-size: 16px; border-radius: 8px; border: 1px solid #6a5337; background: #0d1114; color: #fff; }
+  .nv-in button { width: 100%; margin: 6px 0 0; }
+  .nv-msg { min-height: 18px; margin: 8px 0 2px; font-size: 13px; color: #ff8a80; }
+  .nv-msg.nv-ok { color: #7bd88f; }
+  .nv-perigo { color: #ff8a80; }
   .on-bt { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
   .on-bt button { flex: 1 1 130px; margin: 0; }
   .apoie-bt { width: 100%; margin: 0; font-size: 18px; letter-spacing: 1px; }
@@ -808,6 +818,7 @@
       <div class="login-erro" id="login-erro"></div>
       <button class="prim" id="btn-jogar" onclick="entrarNoJogo()">ENTRAR</button>
       <div class="links-login"><button class="link" id="btn-esqueci" onclick="esqueciSenha()" style="display:none">Esqueci a senha</button><button class="link" id="btn-novo" onclick="novoUsuario()">Novo usuário</button><button class="link" id="btn-voltar" onclick="voltarLogin()" style="display:none">← Voltar ao login</button></div>
+      <button class="link" id="btn-nuvem" onclick="abrirRestaurar()" style="display:block;margin:8px auto 0">☁️ Restaurar da nuvem</button>
       <div id="login-lista"></div>
       <small id="titulo-nota"></small>
     </div>
@@ -1454,6 +1465,7 @@
   function salvar() {
     if (!perfilAtual) return;
     try { localStorage.setItem(chaveSave(perfilAtual.id), JSON.stringify(estado)); } catch (e) {}
+    try { nuvemSujo(); } catch (e) {}
   }
 
   // Completa saves antigos com os campos novos, sem perder o progresso
@@ -1876,7 +1888,7 @@
     document.getElementById("bloco-senha2").style.display = m === "entrar" ? "none" : "block";
     document.getElementById("btn-esqueci").style.display = m === "entrar" ? "block" : "none";
     document.getElementById("btn-jogar").textContent = m === "entrar" ? "ENTRAR" : m === "definir" ? "DEFINIR SENHA E ENTRAR" : "CRIAR E ENTRAR";
-    document.getElementById("rot-senha").textContent = m === "entrar" ? "Senha" : m === "definir" ? "Crie uma senha (este jogador ainda não tem)" : "Crie uma senha";
+    document.getElementById("rot-senha").textContent = m === "entrar" ? "Senha" : m === "definir" ? "Crie uma senha (este jogador ainda não tem): mín. 8, letras e números" : "Crie uma senha: mín. 8, letras e números";
     document.getElementById("campo-senha").autocomplete = m === "entrar" ? "current-password" : "new-password";
   }
   function alternarMostrarSenha() {
@@ -1918,8 +1930,9 @@
     if (modo === "entrar") {
       if (!senha) { erro.textContent = "Digite a senha."; return; }
       if (resumoSenha(senha, p.sal) !== p.hash) { erro.textContent = "Senha incorreta."; return; }
+      if (validarSenha(senha, p.nome)) p.fraca = true; else delete p.fraca;
     } else {
-      if (senha.length < 4) { erro.textContent = "A senha precisa ter pelo menos 4 caracteres."; return; }
+      const fr = validarSenha(senha, nome); if (fr) { erro.textContent = fr; return; }
       if (senha !== senha2) { erro.textContent = "As senhas não são iguais."; return; }
       const sal = novoSal();
       if (!p) {
@@ -1945,23 +1958,19 @@
     finalizarTreinos();
     salvar();
     desenhar();
+    nuvemCarregarPerfil();
+    setTimeout(onlineGancho, 1500);
+    setTimeout(nuvemLembrete, 3000);
     tocarMusica("base");
   }
 
   function esqueciSenha() {
     const nome = normalizarNome(document.getElementById("campo-login").value);
     const id = idDoNome(nome);
-    const perfis = lerPerfis();
-    const p = perfis.lista.find(x => x.id === id);
+    const p = lerPerfis().lista.find(x => x.id === id);
     if (!p) return;
-    if (!confirm("Não existe como recuperar a senha (ela só existe neste aparelho).\n\nApagar o jogador \"" + p.nome + "\" e TODO o progresso dele para criar de novo?")) return;
-    perfis.lista = perfis.lista.filter(x => x.id !== id);
-    if (perfis.ultimo === id) perfis.ultimo = null;
-    gravarPerfis(perfis);
-    try { localStorage.removeItem(chaveSave(id)); } catch (e) {}
-    limparSenhas();
-    mostrarSom();
-  montarTitulo();
+    if (p.nuvem && onlineDisponivel()) { abrirRestaurar(p.nuvem); return; }
+    abrirApagarPerfil(id);
   }
 
   function escolherPerfil(k) {
@@ -1977,6 +1986,7 @@
   function trocarJogador() {
     if (batalha) { avisar("Termine ou fuja da missão antes de trocar de jogador."); return; }
     salvar();
+    try { nuvemFlush(); } catch (e) {}
     perfilAtual = null;
     fecharModal();
     tocarMusica("base");
@@ -2791,17 +2801,52 @@
       return true;
     }).slice(0, grupoMax());
   }
-  function abrirDefesa() {
+  function htmlDefesa() {
     normalizarDefesa();
-    const A = estado.assalto, m = melhorPorId();
-    const ids = Object.keys(m).sort((a, b) => estado.equipe[m[b]].nivel - estado.equipe[m[a]].nivel);
-    let h = '<div class="modal-topo"><h2>🛡️ Time de defesa</h2><button class="sec" onclick="fecharModal();desenhar()">Pronto</button></div>' +
-      '<div class="info">Escolha até ' + grupoMax() + ', com no máximo 1 líder. É o time que os outros jogadores vão enfrentar quando atacarem você (vale no modo online). Vale o melhor nível de cada um. Escolhidos: <b>' + A.defesa.filter(id => m[id] != null).length + '/' + grupoMax() + '</b></div><div class="as-grade">';
-    ids.forEach(id => {
-      const s = estado.equipe[m[id]], on = A.defesa.indexOf(id) >= 0;
-      h += '<button class="as-card' + (on ? ' on' : '') + '" onclick="alternarDefesa(\'' + id + '\')">' + miniRet(id, 56) + '<b>' + esc(s.nome) + '</b><small>Nv ' + s.nivel + '</small></button>';
+    const A = estado.assalto, m = melhorPorId(), def = A.defesa.filter(id => m[id] != null);
+    const lids = def.map(id => defDe(estado.equipe[m[id]]).lider).filter(Boolean);
+    let h = '<div class="gm-topo"><h2>Time de defesa <small>' + def.length + '/' + grupoMax() + '</small></h2>' +
+      '<div class="acoes"><button class="sec" onclick="montarDefesaAuto()">✨ Melhor</button><button class="sec" onclick="limparDefesa()">Limpar</button>' +
+      '<button class="prim" onclick="fecharModal();desenhar()">✔ Salvar defesa</button></div></div>' +
+      (lids.length ? lids.map(k => '<div class="gm-lider"><b>👑 ' + LIDERES[k].nome + ':</b> ' + LIDERES[k].txt + '</div>').join('') : '<div class="gm-lider vazio">Sem líder na defesa.</div>') +
+      '<div class="gm-slots">';
+    for (let k = 0; k < GRUPO_MAX; k++) {
+      const id = def[k];
+      if (k >= grupoMax()) { h += '<div class="gm-card vazio trav"><span>🔒</span><small>Vença a fase ' + (k === 3 ? 3 : 6) + '</small></div>'; continue; }
+      if (id === undefined) { h += '<div class="gm-card vazio' + (k === 4 ? ' extra' : '') + '"><span>＋</span><small>Escolha abaixo</small></div>'; continue; }
+      const i = m[id], s = estado.equipe[i], d = defDe(s);
+      const pct = Math.max(0, Math.min(100, Math.round((s.vida / hpMaxEf(s)) * 100)));
+      h += '<div class="gm-card' + (d.lider ? ' lider' : '') + (k === 4 ? ' extra' : '') + '" data-i="' + i + '" onclick="toqueDef(\'' + id + '\')">' +
+        (d.lider ? '<em class="gm-tag">LÍDER</em>' : '') +
+        '<button class="gm-i" onclick="event.stopPropagation(); abrirDetalhe(' + i + ')">i</button>' +
+        '<div class="gm-arte">' + iconeSurv(i, 90) + '</div>' +
+        '<b>' + esc(s.nome) + '</b>' + estrelasHtml(estrelasDe(s)) +
+        '<div class="gm-st"><span>⚔️ ' + Math.round(atkEf(s)) + '</span><span>🛡️ ' + s.defesa + '</span></div>' +
+        '<div class="barra mini"><div style="width:' + pct + '%"></div></div>' +
+        '<small class="gm-nv">Nv ' + s.nivel + ' · ' + s.papel + '</small></div>';
+    }
+    h += '<div class="gm-card vazio gm-clan"><span>🤝</span><small>Líder emprestado do clã<br><b>em breve</b></small></div></div>' +
+      '<div class="info" style="margin:6px 0 4px">Poder da defesa: <b>' + poderEquipe(defesaIdx()) + '</b> · é o time que outros jogadores enfrentam quando atacam você · toque num sobrevivente para colocar ou tirar · <b>segure</b> para ver a ficha. Só 1 líder.</div><div class="gm-legiao">';
+    Object.keys(m).sort((a, b) => estado.equipe[m[b]].nivel - estado.equipe[m[a]].nivel).forEach(id => {
+      const i = m[id], s = estado.equipe[i], no = def.indexOf(id) >= 0;
+      h += '<button class="gm-mini' + (no ? ' sel' : '') + '" data-i="' + i + '" onclick="toqueDef(\'' + id + '\')">' +
+        (no ? '<em class="gm-ok">✔</em>' : '') + (defDe(s).lider ? '<em class="gm-co">👑</em>' : '') +
+        iconeSurv(i, 44) + '<b>' + esc(s.nome) + '</b><small>Nv ' + s.nivel + '</small></button>';
     });
-    abrirModal("defesa", h + '</div>');
+    return h + '</div>';
+  }
+  function abrirDefesa() { normalizarDefesa(); abrirModal("defesa", htmlDefesa()); }
+  function toqueDef(id) { if (lpFeito) { lpFeito = false; return; } alternarDefesa(id); }
+  function limparDefesa() { estado.assalto.defesa = []; salvar(); desenhar(); onlineSyncSoon(); }
+  function montarDefesaAuto() {
+    const m = melhorPorId(), f = id => { const s = estado.equipe[m[id]]; return atkEf(s) * 2 + s.defesa * 3 + hpMaxEf(s) / 5; };
+    const esc = []; let lid = false;
+    Object.keys(m).sort((a, b) => f(b) - f(a)).forEach(id => {
+      if (esc.length >= grupoMax()) return;
+      if (defDe(estado.equipe[m[id]]).lider) { if (lid) return; lid = true; }
+      esc.push(id);
+    });
+    estado.assalto.defesa = esc; salvar(); desenhar(); onlineSyncSoon();
   }
   function alternarDefesa(id) {
     const A = estado.assalto, k = A.defesa.indexOf(id);
@@ -2815,7 +2860,7 @@
       }
       A.defesa.push(id);
     }
-    salvar(); abrirDefesa(); onlineSyncSoon();
+    salvar(); desenhar(); onlineSyncSoon();
   }
 
   let assaltoAba = "combate";
@@ -2826,7 +2871,7 @@
     const todos = RIVAIS.map(r => ({ nome: r.nome, tr: trRival(r), av: poolBot(r.uid)[0].id })).concat(online, [eu]).sort((a, b) => b.tr - a.tr);
     const posEu = todos.indexOf(eu), linhas = todos.slice(0, 30).map((j, k) => [j, k + 1]);
     if (posEu >= 30) linhas.push([eu, posEu + 1]);
-    let h = '<div class="card"><h2>🏆 Ranking <small>' + todos.length + ' jogadores</small></h2><div class="info">Os troféus que você ganha no Assalto sobem você aqui.' + (onlineAtivo() ? ' Jogadores de verdade aparecem com 🌐.' : onlineDisponivel() ? ' Ative o Assalto online para ver jogadores de verdade.' : ' Quando o modo online abrir, esta lista terá os jogadores reais.') + ' 🎁 Prêmios da temporada: em breve.</div><div class="as-rank">';
+    let h = '<div class="card"><h2>🏆 Ranking <small>' + todos.length + ' jogadores</small></h2><div class="info">Os troféus que você ganha no Assalto sobem você aqui.' + (onlineDisponivel() ? ' Jogadores de verdade aparecem com 🌐.' : ' Quando o modo online abrir, esta lista terá os jogadores reais.') + ' 🎁 Prêmios da temporada: em breve.</div><div class="as-rank">';
     linhas.forEach(([j, pos]) => {
       const l = ligaDe(j.tr);
       h += '<div class="as-rk' + (j.eu ? ' eu' : '') + '"><span class="as-pos">' + pos + '</span>' + (j.eu ? '<span class="as-av" style="width:34px;height:34px;display:inline-flex;overflow:hidden">' + avatarHtml(34) + '</span>' : miniRet(j.av, 34)) +
@@ -2969,7 +3014,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   const ONLINE_CFG = { apiKey: "AIzaSyDPU0W8kQznG_yYx47b7n2Z5SlNMnhV-Xk", dbUrl: "https://estrada-do-amanha-default-rtdb.firebaseio.com" };
   const onl = { perfil: null, uid: null, tk: null, tkAte: 0, lista: null, ultLista: 0, carregando: false, iniciando: false, sessao: false, ultTent: 0, erro: "", ult: "", ultEnvio: 0, tm: null };
   function onlineDisponivel() { return !!(ONLINE_CFG.apiKey && ONLINE_CFG.dbUrl); }
-  function onlineAtivo() { return onlineDisponivel() && !!(estado.assalto && estado.assalto.online); }
+  function onlineAtivo() { return onlineDisponivel() && !!(perfilAtual && estado && estado.assalto); }
   function onlineChecarPerfil() {
     const id = perfilAtual ? perfilAtual.id : null;
     if (onl.perfil !== id) { clearTimeout(onl.tm); Object.assign(onl, { perfil: id, uid: null, tk: null, tkAte: 0, lista: null, ultLista: 0, carregando: false, iniciando: false, sessao: false, ultTent: 0, erro: "", ult: "", ultEnvio: 0, tm: null }); }
@@ -3007,8 +3052,18 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   }
 
   // foto da minha defesa (3 a 5 personagens). O reforço vai como horário; quem ataca aplica os +10% se ainda valer
+  function defesaAuto() {
+    const A = estado.assalto; if (A.defesa.length) return;
+    const m = melhorPorId(), ids = Object.keys(m).sort((a, b) => estado.equipe[m[b]].nivel - estado.equipe[m[a]].nivel); let lid = false;
+    for (const id of ids) {
+      if (A.defesa.length >= grupoMax()) break;
+      const l = defDe(estado.equipe[m[id]]).lider; if (l && lid) continue; if (l) lid = true;
+      A.defesa.push(id);
+    }
+    if (A.defesa.length) salvar();
+  }
   function instantaneoDefesa() {
-    normalizarDefesa();
+    defesaAuto(); normalizarDefesa();
     const idx = defesaIdx(); if (idx.length < 3) return null;
     const itens = [];
     const t = idx.map(i => {
@@ -3105,16 +3160,20 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     if (!onl.sessao) { if (!onl.iniciando && Date.now() - onl.ultTent > 30000) onlineIniciar(); }
     else onlineSyncSoon();
   }
-  function ativarOnline() {
-    if (!onlineDisponivel()) return;
-    estado.assalto.online = true; salvar(); onl.sessao = false; onl.ultTent = 0; desenhar();
-  }
-  async function desativarOnline() {
-    const A = estado.assalto; A.online = false; A.pendRes = [];
-    gerarOponentes(A.ops.filter(o => o.feito && !o.online)); desenhar();
-    avisar("Assalto online desativado. Seus dados foram removidos do servidor.");
-    try { const uid = await fbUid(); await fb("DELETE", "defesas/" + uid); } catch (e) {}
-    onl.lista = null; onl.ult = ""; onl.sessao = false;
+  // botão Atualizar: recebe resultados, reenvia a defesa e baixa a lista de novo
+  async function atualizarOnline() {
+    onlineChecarPerfil();
+    if (!onlineAtivo() || onl.carregando || onl.iniciando) return;
+    if (!onl.sessao) { await onlineIniciar(); avisar(onl.erro || "Atualizado."); return; }
+    onl.carregando = true; desenharAssalto();
+    try {
+      await onlineReceber(); await onlineEnviarPend(); await onlineSync(true);
+      if (!onl.lista || Date.now() - onl.ultLista >= 60000) await onlineCarregar(true);
+      onl.erro = ""; salvar();
+    } catch (e) { onl.erro = "Sem conexão: usando rivais offline."; onl.sessao = false; }
+    onl.carregando = false;
+    const A = estado.assalto; gerarOponentes(A.ops.filter(o => o.feito)); desenharAssalto();
+    avisar(onl.erro || "Atualizado.");
   }
   async function procurarJogador(forcar) {
     onlineChecarPerfil();
@@ -3131,17 +3190,209 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   function haTempo(ms) { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); return m < 60 ? "há " + m + " min" : m < 1440 ? "há " + Math.round(m / 60) + " h" : "há " + Math.round(m / 1440) + " d"; }
   function cardOnline() {
     if (!onlineDisponivel()) return "";
-    const A = estado.assalto;
-    if (!A.online) return '<div class="card"><h2>🌐 Assalto online</h2><div class="info">Enfrente o time de defesa de outros jogadores, mesmo com eles desligados, e tenha o seu enfrentado por eles. Ao ativar, o servidor guarda só o seu nome de jogador, seus troféus e o time de defesa (nível e atributos). Dá para desativar quando quiser.</div><button class="prim" onclick="ativarOnline()">🌐 Ativar Assalto online</button></div>';
-    const busy = onl.carregando || onl.iniciando;
-    const st = busy ? "⏳ Procurando jogadores..." : onl.erro ? "⚠️ " + esc(onl.erro) : onl.lista ? "🟢 Conectado · " + onl.lista.length + " jogador(es) na lista" : "⏳ Conectando...";
+    const A = estado.assalto, busy = onl.carregando || onl.iniciando;
+    const st = busy ? "⏳ Atualizando..." : onl.erro ? "📴 " + esc(onl.erro) + " Toque em Atualizar para tentar de novo." : onl.lista ? "🟢 Online · " + onl.lista.length + " jogador(es) na lista" : "⏳ Conectando...";
     let h = '<div class="card"><h2>🌐 Assalto online</h2><div class="info">' + st + '</div>';
     if (defesaIdx().length < 3) h += '<div class="info" style="color:#ffb74d">⚠️ Escolha de 3 a 5 personagens na defesa para aparecer para os outros jogadores.</div>';
-    else h += '<div class="info">Sua defesa está disponível: outros jogadores podem enfrentá-la mesmo com você offline. Atacar jogadores exige um grupo de 3 a 5.</div>';
+    else h += '<div class="info">Sua defesa fica disponível: outros jogadores podem enfrentá-la mesmo com você offline. Seu nome, troféus e time de defesa ficam visíveis para eles. Atacar jogadores exige um grupo de 3 a 5.</div>';
     if (A.defLog && A.defLog.length) {
       h += '<div class="info"><b>🛡️ Defesas recentes</b></div>' + A.defLog.slice(0, 5).map(d => '<div class="info">' + esc(d.nome) + (d.ven ? ' te venceu' : ' foi derrotado') + ' · ' + (d.dt >= 0 ? '+' : '') + d.dt + ' 🏆 · ' + haTempo(d.em) + '</div>').join('');
     }
-    return h + '<div class="on-bt"><button class="sec" ' + (busy ? 'disabled' : '') + ' onclick="procurarJogador(true)">🔄 Recarregar lista</button><button class="sec" onclick="desativarOnline()">Desativar</button></div></div>';
+    return h + '<div class="on-bt"><button class="sec" ' + (busy ? 'disabled' : '') + ' onclick="atualizarOnline()">🔄 Atualizar</button></div></div>';
+  }
+  // conecta sozinho ao abrir o jogo, ao voltar para ele e quando a internet volta; sem internet, segue offline
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", () => { onl.ultTent = 0; onlineGancho(); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) onlineGancho(); });
+    setInterval(onlineGancho, 10 * 60 * 1000);
+  }
+
+  // ---------- Senha forte, backup na nuvem e recuperação ----------
+  const SENHAS_COMUNS = ["12345678", "123456789", "1234567890", "password", "password1", "senha123", "senha1234", "senha12345", "qwerty123", "qwerty1234", "abc12345", "abcd1234", "abc123456", "teste123", "teste1234", "admin123", "brasil123", "mudar123", "minhasenha1", "1q2w3e4r", "q1w2e3r4", "a1b2c3d4", "12345abc", "123abc123", "iloveyou1", "estrada123", "zumbi123", "jogador123"];
+  function validarSenha(s, nome) {
+    if (s.length < 8) return "A senha precisa ter pelo menos 8 caracteres.";
+    if (!/[A-Za-z\u00C0-\u00FF]/.test(s) || !/[0-9]/.test(s)) return "Use letras e números na senha.";
+    if (SENHAS_COMUNS.indexOf(s.toLowerCase()) >= 0 || /^(.)\1+$/.test(s)) return "Essa senha é muito comum. Escolha outra.";
+    if (nome && s.toLowerCase() === normalizarNome(nome).toLowerCase()) return "A senha não pode ser igual ao seu nome.";
+    return "";
+  }
+  const nuvem = { perfilId: null, email: "", sujo: false, tm: null, ult: 0 };
+  function perfilDados() { const id = perfilAtual && perfilAtual.id; return id ? lerPerfis().lista.find(x => x.id === id) || null : null; }
+  function perfilAtualizar(id, campos) { const pf = lerPerfis(), p = pf.lista.find(x => x.id === id); if (!p) return; Object.assign(p, campos); gravarPerfis(pf); }
+  function nuvemCarregarPerfil() {
+    const p = perfilDados(); nuvem.perfilId = perfilAtual ? perfilAtual.id : null; nuvem.email = p && p.nuvem ? p.nuvem : "";
+    nuvem.sujo = false; clearTimeout(nuvem.tm); nuvem.tm = null;
+    try { nuvem.ult = +localStorage.getItem("eda_nuvem_ts_" + nuvem.perfilId) || 0; } catch (e) { nuvem.ult = 0; }
+  }
+  function fbGuardarRt(id, rt) { try { localStorage.setItem("eda_fb_" + id, JSON.stringify({ rt: rt })); } catch (e) {} }
+  async function authPost(endpoint, corpo) {
+    const r = await fetch("https://identitytoolkit.googleapis.com/v1/" + endpoint + "?key=" + encodeURIComponent(ONLINE_CFG.apiKey), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error((j.error && j.error.message) || "erro"); e.codigo = (j.error && j.error.message) || ""; throw e; }
+    return j;
+  }
+  function msgErroNuvem(e) {
+    const c = String((e && (e.codigo || e.message)) || "");
+    if (/EMAIL_EXISTS/.test(c)) return "Esse e-mail já tem um backup. Use \"Restaurar da nuvem\" ou escolha outro e-mail.";
+    if (/INVALID_EMAIL/.test(c)) return "E-mail inválido.";
+    if (/WEAK_PASSWORD/.test(c)) return "Senha fraca demais para o servidor. Use pelo menos 8 caracteres.";
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(c)) return "E-mail ou senha incorretos.";
+    if (/OPERATION_NOT_ALLOWED/.test(c)) return "O login por e-mail ainda não está ativado no servidor.";
+    if (/TOO_MANY_ATTEMPTS/.test(c)) return "Muitas tentativas. Espere um pouco e tente de novo.";
+    if (/SEM_BACKUP/.test(c)) return "Esse e-mail ainda não tem nenhum backup salvo.";
+    if (/BACKUP_INVALIDO/.test(c)) return "O backup está danificado e não pode ser restaurado.";
+    if (/http40[13]/.test(c)) return "O servidor recusou. As regras de segurança precisam ser atualizadas.";
+    if (/Failed to fetch|NetworkError|abort|Load failed/i.test(c)) return "Sem conexão com a internet.";
+    return "Não foi possível agora (" + c.slice(0, 40) + ").";
+  }
+  // envia o save para a nuvem (só quem ativou o backup)
+  async function nuvemEnviar() {
+    if (!onlineDisponivel() || !perfilAtual || !nuvem.email || nuvem.perfilId !== perfilAtual.id) return;
+    const id = perfilAtual.id, nome = perfilAtual.nome, dados = JSON.stringify(estado);
+    if (dados.length > 900000) throw new Error("GRANDE");
+    const uid = await fbUid();
+    await fb("PUT", "saves/" + uid, { v: 1, nome: nome, dados: dados, em: { ".sv": "timestamp" } });
+    nuvem.sujo = false; nuvem.ult = Date.now();
+    try { localStorage.setItem("eda_nuvem_ts_" + id, String(nuvem.ult)); } catch (e) {}
+  }
+  function nuvemSujo() {
+    if (!nuvem.email || !perfilAtual || nuvem.perfilId !== perfilAtual.id) return;
+    nuvem.sujo = true;
+    if (!nuvem.tm) nuvem.tm = setTimeout(nuvemFlush, 120000);
+  }
+  async function nuvemFlush() {
+    clearTimeout(nuvem.tm); nuvem.tm = null;
+    if (!nuvem.sujo) return;
+    try { await nuvemEnviar(); } catch (e) { nuvem.tm = setTimeout(nuvemFlush, 300000); }
+  }
+  if (typeof document !== "undefined") document.addEventListener("visibilitychange", () => { if (document.hidden) nuvemFlush(); });
+
+  // ----- janelas (ficam acima da tela de login) -----
+  function nuvemModal(html) {
+    let el = document.getElementById("nv-ov");
+    if (!el) { el = document.createElement("div"); el.id = "nv-ov"; document.body.appendChild(el); }
+    el.className = "nv-ov"; el.innerHTML = '<div class="nv-in">' + html + '</div>';
+  }
+  function nuvemFechar() { const el = document.getElementById("nv-ov"); if (el) { el.className = ""; el.innerHTML = ""; } }
+  function nvMsg(t, ok) { const e = document.getElementById("nv-msg"); if (e) { e.textContent = t; e.className = ok ? "nv-msg nv-ok" : "nv-msg"; } }
+  function nvVal(id) { const e = document.getElementById(id); return e ? e.value : ""; }
+  function nvBusy(b) { document.querySelectorAll("#nv-ov button").forEach(x => { x.disabled = b; }); }
+  function nvCampo(id, rot, tipo, ph, auto) { return '<label for="' + id + '">' + rot + '</label><input id="' + id + '" type="' + (tipo || "text") + '" placeholder="' + (ph || "") + '" autocomplete="' + (auto || "off") + '" autocapitalize="none" spellcheck="false">'; }
+
+  function abrirNuvem() {
+    if (!onlineDisponivel()) { avisar("Backup na nuvem indisponível."); return; }
+    if (nuvem.email) {
+      const quando = nuvem.ult ? new Date(nuvem.ult).toLocaleString("pt-BR") : "ainda não enviado nesta sessão";
+      nuvemModal('<h2>☁️ Backup na nuvem</h2><div class="info">Ativo para <b>' + esc(nuvem.email) + '</b>.<br>Seu progresso é copiado automaticamente a cada poucos minutos.<br>Último envio: ' + quando + '</div><div id="nv-msg" class="nv-msg"></div>' +
+        '<button class="prim" onclick="nuvemSalvarAgora()">☁️ Salvar agora</button><button class="sec" onclick="nuvemFechar()">Fechar</button>');
+      return;
+    }
+    nuvemModal('<h2>☁️ Backup na nuvem</h2><div class="info">Guarda uma cópia do seu progresso com seu e-mail. Se você trocar de celular, limpar o navegador ou esquecer a senha, é só usar <b>Restaurar da nuvem</b> na tela de entrada.</div>' +
+      nvCampo("nv-email", "Seu e-mail", "email", "voce@exemplo.com", "email") + nvCampo("nv-email2", "Repita o e-mail", "email", "", "email") +
+      nvCampo("nv-senha", "Senha do backup (mín. 8, letras e números)", "password", "", "new-password") +
+      '<div id="nv-msg" class="nv-msg"></div><button class="prim" onclick="nuvemAtivarClick()">Ativar backup</button><button class="sec" onclick="nuvemFechar()">Cancelar</button>');
+  }
+  async function nuvemAtivarClick() {
+    const email = nvVal("nv-email").trim().toLowerCase(), senha = nvVal("nv-senha");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { nvMsg("Digite um e-mail válido."); return; }
+    if (email !== nvVal("nv-email2").trim().toLowerCase()) { nvMsg("Os e-mails não são iguais."); return; }
+    const m = validarSenha(senha, perfilAtual ? perfilAtual.nome : ""); if (m) { nvMsg(m); return; }
+    nvBusy(true); nvMsg("Ativando...", true);
+    try {
+      await fbToken();
+      const j = await authPost("accounts:update", { idToken: onl.tk, email: email, password: senha, returnSecureToken: true });
+      onl.tk = j.idToken; onl.tkAte = Date.now() + (+j.expiresIn) * 1000; if (j.localId) onl.uid = j.localId;
+      fbGuardarRt(perfilAtual.id, j.refreshToken);
+      perfilAtualizar(perfilAtual.id, { nuvem: email }); nuvem.email = email; nuvem.perfilId = perfilAtual.id;
+      await nuvemEnviar();
+      nvBusy(false); abrirNuvem(); nvMsg("Backup ativado e primeira cópia enviada.", true); desenhar();
+    } catch (e) { nvBusy(false); nvMsg(msgErroNuvem(e)); }
+  }
+  async function nuvemSalvarAgora() {
+    nvBusy(true); nvMsg("Enviando...", true);
+    try { await nuvemEnviar(); nvBusy(false); abrirNuvem(); nvMsg("Cópia enviada.", true); } catch (e) { nvBusy(false); nvMsg(msgErroNuvem(e)); }
+  }
+  function abrirRestaurar(emailPre) {
+    if (!onlineDisponivel()) { alert("Backup na nuvem indisponível."); return; }
+    nuvemModal('<h2>☁️ Restaurar da nuvem</h2><div class="info">Digite o e-mail e a senha do backup. Se já existir um jogador com o mesmo nome neste aparelho, ele será substituído pela cópia da nuvem. A senha do backup passa a ser a senha do jogador.</div>' +
+      nvCampo("nv-email", "E-mail do backup", "email", "voce@exemplo.com", "email") + nvCampo("nv-senha", "Senha do backup", "password", "", "current-password") +
+      '<div id="nv-msg" class="nv-msg"></div><button class="prim" onclick="nuvemRestaurarClick()">Restaurar</button>' +
+      '<button class="sec" onclick="nuvemEsqueciClick()">Esqueci a senha do backup</button><button class="sec" onclick="nuvemFechar()">Cancelar</button>');
+    if (emailPre) document.getElementById("nv-email").value = emailPre;
+  }
+  async function nuvemEsqueciClick() {
+    const email = nvVal("nv-email").trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { nvMsg("Digite o e-mail do backup primeiro."); return; }
+    nvBusy(true); nvMsg("Enviando...", true);
+    try { await authPost("accounts:sendOobCode", { requestType: "PASSWORD_RESET", email: email }); nvBusy(false); nvMsg("Pronto! Se esse e-mail tiver backup, você recebeu um link para criar uma nova senha (olhe também o spam).", true); }
+    catch (e) { nvBusy(false); nvMsg(msgErroNuvem(e)); }
+  }
+  async function nuvemRestaurarClick() {
+    const email = nvVal("nv-email").trim().toLowerCase(), senha = nvVal("nv-senha");
+    if (!email || !senha) { nvMsg("Digite o e-mail e a senha."); return; }
+    nvBusy(true); nvMsg("Buscando seu backup...", true);
+    try {
+      const j = await authPost("accounts:signInWithPassword", { email: email, password: senha, returnSecureToken: true });
+      const r = await fetch(ONLINE_CFG.dbUrl.replace(/\/+$/, "") + "/saves/" + j.localId + ".json?auth=" + encodeURIComponent(j.idToken));
+      if (!r.ok) throw new Error("http" + r.status);
+      const sv = await r.json();
+      if (!sv || typeof sv.dados !== "string") throw new Error("SEM_BACKUP");
+      let dados; try { dados = JSON.parse(sv.dados); } catch (e) { throw new Error("BACKUP_INVALIDO"); }
+      if (!dados || typeof dados !== "object" || !Array.isArray(dados.equipe)) throw new Error("BACKUP_INVALIDO");
+      const nome = normalizarNome(String(sv.nome || "")).slice(0, 20); if (nome.length < 2) throw new Error("BACKUP_INVALIDO");
+      const id = idDoNome(nome), perfis = lerPerfis(); let p = perfis.lista.find(x => x.id === id);
+      if (!p) { p = { id: id, nome: nome }; perfis.lista.push(p); }
+      const sal = novoSal(); p.sal = sal; p.hash = resumoSenha(senha, sal); p.nuvem = email;
+      if (validarSenha(senha, nome)) p.fraca = true; else delete p.fraca;
+      gravarPerfis(perfis);
+      try { localStorage.setItem(chaveSave(id), sv.dados); } catch (e) { throw new Error("Sem espaço para salvar neste aparelho."); }
+      fbGuardarRt(id, j.refreshToken);
+      nuvemFechar();
+      document.getElementById("campo-login").value = nome; document.getElementById("campo-senha").value = senha; document.getElementById("campo-senha2").value = senha;
+      entrarNoJogo();
+    } catch (e) { nvBusy(false); nvMsg(msgErroNuvem(e)); }
+  }
+  function abrirTrocarSenha() {
+    nuvemModal('<h2>🔑 Trocar senha</h2><div class="info">A nova senha precisa ter pelo menos 8 caracteres, com letras e números.' + (nuvem.email ? ' A senha do backup na nuvem também será trocada.' : '') + '</div>' +
+      nvCampo("nv-atual", "Senha atual", "password", "", "current-password") + nvCampo("nv-nova", "Nova senha", "password", "", "new-password") + nvCampo("nv-nova2", "Repita a nova senha", "password", "", "new-password") +
+      '<div id="nv-msg" class="nv-msg"></div><button class="prim" onclick="trocarSenhaClick()">Trocar senha</button><button class="sec" onclick="nuvemFechar()">Cancelar</button>');
+  }
+  async function trocarSenhaClick() {
+    const p = perfilDados(); if (!p) return;
+    const at = nvVal("nv-atual"), nv = nvVal("nv-nova");
+    if (!p.hash || resumoSenha(at, p.sal) !== p.hash) { nvMsg("A senha atual está incorreta."); return; }
+    if (nv !== nvVal("nv-nova2")) { nvMsg("As senhas novas não são iguais."); return; }
+    const m = validarSenha(nv, p.nome); if (m) { nvMsg(m); return; }
+    const sal = novoSal(); perfilAtualizar(p.id, { sal: sal, hash: resumoSenha(nv, sal), fraca: false });
+    if (!nuvem.email) { nuvemFechar(); avisar("Senha trocada."); desenhar(); return; }
+    nvBusy(true); nvMsg("Trocando também na nuvem...", true);
+    try {
+      await fbToken();
+      const j = await authPost("accounts:update", { idToken: onl.tk, password: nv, returnSecureToken: true });
+      onl.tk = j.idToken; onl.tkAte = Date.now() + (+j.expiresIn) * 1000; fbGuardarRt(p.id, j.refreshToken);
+      nuvemFechar(); avisar("Senha do jogo e da nuvem trocadas."); desenhar();
+    } catch (e) { nvBusy(false); nvMsg("Senha do jogo trocada, mas a da nuvem não: " + msgErroNuvem(e) + " Use \"Esqueci a senha do backup\" na tela de entrada se precisar."); }
+  }
+  function abrirApagarPerfil(id) {
+    const p = lerPerfis().lista.find(x => x.id === id); if (!p) return;
+    nuvemModal('<h2>Esqueci a senha</h2><div class="info">Sem backup na nuvem, <b>não existe como recuperar</b> a senha nem o progresso: eles só existem neste aparelho.<br><br>Antes de apagar, tente de novo com calma (confira se o preenchimento automático não colocou outra senha).<br><br>Para apagar o jogador e TODO o progresso dele e começar de novo, digite o nome <b>' + esc(p.nome) + '</b> abaixo.</div>' +
+      nvCampo("nv-conf", "Nome do jogador", "text", "", "off") + '<div id="nv-msg" class="nv-msg"></div><button class="sec" onclick="nuvemFechar()">Cancelar (recomendado)</button><button class="sec nv-perigo" onclick="apagarPerfilClick(\'' + id + '\')">🗑️ Apagar jogador</button>');
+  }
+  function apagarPerfilClick(id) {
+    const perfis = lerPerfis(), p = perfis.lista.find(x => x.id === id); if (!p) return;
+    if (idDoNome(nvVal("nv-conf")) !== id) { nvMsg("O nome não confere."); return; }
+    perfis.lista = perfis.lista.filter(x => x.id !== id); if (perfis.ultimo === id) perfis.ultimo = null; gravarPerfis(perfis);
+    try { localStorage.removeItem(chaveSave(id)); } catch (e) {}
+    nuvemFechar(); limparSenhas(); mostrarSom(); montarTitulo();
+  }
+  function nuvemLembrete() {
+    const p = perfilDados(); if (!p || !onlineDisponivel()) return;
+    const k = "eda_lemb_" + p.id; let t = 0; try { t = +localStorage.getItem(k) || 0; } catch (e) {}
+    if (Date.now() - t < 24 * 3600 * 1000) return;
+    if (p.fraca) avisar("🔑 Sua senha é fraca. Troque em Opções → Trocar senha.");
+    else if (!p.nuvem) avisar("☁️ Ative o backup na nuvem em Opções para não perder seu progresso.");
+    else return;
+    try { localStorage.setItem(k, String(Date.now())); } catch (e) {}
   }
 
   // ---------- Campo (tela inicial) ----------
@@ -3406,6 +3657,8 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       '<div class="card"><h2>📱 Tela</h2><div class="info">Se a barra do lado esquerdo ou os botões ficarem cortados ou apertados no seu aparelho (câmera no canto, por exemplo), ajuste a margem lateral.</div>' +
       '<div class="as-abas">' + Object.keys(MARGENS).map(k => '<button class="' + (margemTela === k ? 'on' : '') + '" onclick="mudarMargem(\'' + k + '\')">' + MARGENS[k][0] + '</button>').join('') + '</div>' +
       '<button class="sec" onclick="alternarTelaCheia()">⛶ Tela cheia (liga/desliga)</button>' + (typeof botaoInstalar === "function" ? botaoInstalar() : '') + '</div>' +
+      '<div class="card"><h2>🔐 Conta e backup</h2><div class="info">' + (nuvem.email ? '☁️ Backup ativo: <b>' + esc(nuvem.email) + '</b>' : onlineDisponivel() ? 'Sem backup na nuvem: se você limpar o navegador, trocar de celular ou esquecer a senha, perde o progresso.' : 'Seu progresso fica salvo só neste aparelho.') + ((perfilDados() || {}).fraca ? '<br><b style="color:#ffb74d">⚠️ Sua senha é fraca. Troque por uma com 8+ caracteres, letras e números.</b>' : '') + '</div>' +
+      (onlineDisponivel() ? '<button class="sec" onclick="abrirNuvem()">☁️ Backup na nuvem</button>' : '') + '<button class="sec" onclick="abrirTrocarSenha()">🔑 Trocar senha</button></div>' +
       '<div class="card"><h2>Zona de perigo</h2><div class="info">Apaga todo o progresso deste jogador, neste aparelho.</div>' +
       '<button class="sec" onclick="reiniciar()">🗑️ Apagar progresso</button></div>';
   }
@@ -4725,7 +4978,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   // ----- Janelas -----
   function abrirModal(tipo, html) {
     modalTipo = tipo;
-    document.getElementById("modal-in").className = "modal-in" + (tipo === "grupo" || tipo === "detalhe" || tipo === "info" ? " cheio" : "");
+    document.getElementById("modal-in").className = "modal-in" + (tipo === "grupo" || tipo === "defesa" || tipo === "detalhe" || tipo === "info" ? " cheio" : "");
     document.getElementById("modal-in").innerHTML = html;
     document.getElementById("modal").className = "modal aberto";
   }
@@ -5050,7 +5303,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
 
   let detalheIdx = null;
   let modalAnterior = null;
-  function abrirDetalhe(i) { modalAnterior = modalTipo === "grupo" ? "grupo" : null; if (modalTipo !== "detalhe") detalheAba = "pers"; detalheIdx = i; abrirModal("detalhe", htmlDetalhe()); }
+  function abrirDetalhe(i) { modalAnterior = modalTipo === "grupo" || modalTipo === "defesa" ? modalTipo : null; if (modalTipo !== "detalhe") detalheAba = "pers"; detalheIdx = i; abrirModal("detalhe", htmlDetalhe()); }
   let detalheAba = "pers";
   function abaDetalhe(a) { detalheAba = a; abrirModal("detalhe", htmlDetalhe()); }
   function htmlDetalhe() {
@@ -5098,7 +5351,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     }
     return '<div class="fi-topo"><div><h2>' + esc(s.nome) + '</h2><div class="papel">' + s.papel +
         (estaTreinando(i) ? ' · 🏋️ treinando' : '') + (emMissao(i) ? ' · ⚔️ em missão' : '') + '</div></div>' +
-        '<button class="sec fi-x" onclick="' + (modalAnterior === "grupo" ? 'abrirGrupo()' : 'fecharModal()') + '">✕</button></div>' +
+        '<button class="sec fi-x" onclick="' + (modalAnterior === "grupo" ? 'abrirGrupo()' : modalAnterior === "defesa" ? 'abrirDefesa()' : 'fecharModal()') + '">✕</button></div>' +
       '<div class="fi"><div class="fi-esq"><div class="fi-arte">' + iconeSurv(i, 110) + '</div>' + estrelasHtml(estrelasDe(s)) +
         '<div class="fi-nv">NÍV ' + s.nivel + '</div>' +
         '<div class="fi-vida"><div class="barra"><div style="width:' + pct + '%"></div></div><small>❤️ ' + s.vida + '/' + hpMax + (b.hp ? ' <span class="bonus">(+' + (hpMax - s.vidaMax) + ')</span>' : '') + '</small></div>' +
@@ -5260,6 +5513,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     }
     atualizarTimers();
     if (modalTipo === "grupo") document.getElementById("modal-in").innerHTML = htmlGrupo();
+    else if (modalTipo === "defesa") document.getElementById("modal-in").innerHTML = htmlDefesa();
     else if (modalTipo === "detalhe" && detalheIdx !== null) document.getElementById("modal-in").innerHTML = htmlDetalhe();
     else if (modalTipo === "equip" && equipAlvo) document.getElementById("modal-in").innerHTML = htmlEquip();
   }
