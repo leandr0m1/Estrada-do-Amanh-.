@@ -677,6 +677,8 @@
   #banner-inst small { display: block; font-size: 11px; opacity: .85; margin-top: 2px; }
   #banner-inst button { margin: 0; flex: none; }
   .apoie-img { width: 100%; border-radius: 10px; display: block; margin-top: 8px; }
+  .on-bt { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .on-bt button { flex: 1 1 130px; margin: 0; }
   .apoie-bt { width: 100%; margin: 0; font-size: 18px; letter-spacing: 1px; }
   .as-duo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
   .as-duo .card { margin: 0 0 8px; min-width: 0; }
@@ -2748,17 +2750,33 @@
     const lista = livres.length ? livres : ids;
     return lista[Math.floor(Math.random() * lista.length)];
   }
-  function gerarOponentes() {
+  // rival que é jogador de verdade (foto da defesa dele, guardada no servidor)
+  function opOnline(j) {
+    const L = ligaDe(j.tr), m = (j.rf || 0) > Date.now() ? 1.1 : 1, rnd = sorteador(semente("itens:" + j.uid));
+    let itens = (j.itens || []).filter(i => ITENS_ROUBO.indexOf(i) >= 0 && ITENS[i]).slice(0, 3);
+    if (!itens.length) itens = [ITENS_ROUBO[Math.floor(rnd() * ITENS_ROUBO.length)]];
+    return { pi: -1, uid: j.uid, nome: j.nome, cat: "🌐 " + L.n, cor: L.cor, trofeus: j.tr, nivel: j.nv, itens: itens, online: true, feito: false, res: null, fixo: 2,
+      time: j.t.map(u => ({ id: u.id, nome: u.nome, nivel: u.nivel, hp: Math.round(u.hp * m), atk: Math.round(u.atk * m * 10) / 10, def: u.def })) };
+  }
+  // monta os 5 rivais: jogadores online primeiro (os mais próximos dos seus troféus, fora da espera de 8 h); bots completam
+  function gerarOponentes(manter) {
     const A = estado.assalto; if (!A.bloq) A.bloq = {};
-    const antes = (A.ops || []).map(o => o.pi);
-    A.ops = [0, 1, 2, 3, 4].map(t => montarOp(sortearRival(t, antes)));
+    const fixos = manter || [], falta = 5 - fixos.length;
+    const antes = (A.ops || []).map(o => o.pi).concat(fixos.map(o => o.pi));
+    const usados = fixos.map(o => o.uid);
+    let on = [];
+    if (onlineAtivo() && onl.lista && falta > 0) {
+      on = onl.lista.filter(j => !travaDe(j.uid) && usados.indexOf(j.uid) < 0 && Math.abs(j.tr - A.trofeus) <= 450)
+        .map(j => [Math.abs(j.tr - A.trofeus) + Math.random() * 120, j]).sort((a, b) => a[0] - b[0]).slice(0, falta).map(x => opOnline(x[1]));
+    }
+    const nb = falta - on.length, ts = nb <= 0 ? [] : nb === 1 ? [2] : Array.from({ length: nb }, (_, i) => Math.round(i * 4 / (nb - 1)));
+    const bots = ts.map(t => { const pi = sortearRival(t, antes); antes.push(pi); return montarOp(pi); });
+    A.ops = fixos.concat(on, bots).sort((a, b) => a.trofeus - b.trofeus);
     salvar();
   }
-  // troca os rivais ainda não vencidos por outros da mesma categoria
+  // troca os rivais ainda não vencidos por outros (usa a lista online já baixada)
   function novosOponentes() {
-    const A = estado.assalto, atuais = A.ops.map(o => o.pi);
-    A.ops = A.ops.map((o, t) => o.feito ? o : montarOp(sortearRival(t, atuais)));
-    salvar(); desenhar();
+    gerarOponentes(estado.assalto.ops.filter(o => o.feito)); desenhar();
   }
   function ganhoTrofeus(op) { return Math.max(12, Math.min(40, Math.round(22 + (op.trofeus - estado.assalto.trofeus) / 8))); }
   function perdaTrofeus(op) { return Math.max(8, Math.min(24, Math.round(16 - (op.trofeus - estado.assalto.trofeus) / 12))); }
@@ -2778,7 +2796,7 @@
     const A = estado.assalto, m = melhorPorId();
     const ids = Object.keys(m).sort((a, b) => estado.equipe[m[b]].nivel - estado.equipe[m[a]].nivel);
     let h = '<div class="modal-topo"><h2>🛡️ Time de defesa</h2><button class="sec" onclick="fecharModal();desenhar()">Pronto</button></div>' +
-      '<div class="info">Escolha até ' + grupoMax() + ', com no máximo 1 líder. É o time que os outros jogadores vão enfrentar quando atacarem você (valerá no modo online). Vale o melhor nível de cada um. Escolhidos: <b>' + A.defesa.filter(id => m[id] != null).length + '/' + grupoMax() + '</b></div><div class="as-grade">';
+      '<div class="info">Escolha até ' + grupoMax() + ', com no máximo 1 líder. É o time que os outros jogadores vão enfrentar quando atacarem você (vale no modo online). Vale o melhor nível de cada um. Escolhidos: <b>' + A.defesa.filter(id => m[id] != null).length + '/' + grupoMax() + '</b></div><div class="as-grade">';
     ids.forEach(id => {
       const s = estado.equipe[m[id]], on = A.defesa.indexOf(id) >= 0;
       h += '<button class="as-card' + (on ? ' on' : '') + '" onclick="alternarDefesa(\'' + id + '\')">' + miniRet(id, 56) + '<b>' + esc(s.nome) + '</b><small>Nv ' + s.nivel + '</small></button>';
@@ -2797,23 +2815,27 @@
       }
       A.defesa.push(id);
     }
-    salvar(); abrirDefesa();
+    salvar(); abrirDefesa(); onlineSyncSoon();
   }
 
   let assaltoAba = "combate";
   function abaAssalto(a) { assaltoAba = a; desenhar(); }
   function telaRanking() {
     const A = estado.assalto, eu = { eu: true, nome: perfilAtual ? perfilAtual.nome : "Você", tr: A.trofeus, vit: A.vit };
-    const lista = RIVAIS.map(r => ({ nome: r.nome, tr: trRival(r), av: poolBot(r.uid)[0].id })).concat([eu]).sort((a, b) => b.tr - a.tr);
-    let h = '<div class="card"><h2>🏆 Ranking <small>' + lista.length + ' jogadores</small></h2><div class="info">Os troféus que você ganha no Assalto sobem você aqui. Quando o modo online abrir, esta lista terá os jogadores reais. 🎁 Prêmios da temporada: em breve.</div><div class="as-rank">';
-    lista.forEach((j, k) => {
+    const online = onlineAtivo() && onl.lista ? onl.lista.map(j => ({ nome: j.nome, tr: j.tr, av: j.t[0].id, on: true })) : [];
+    const todos = RIVAIS.map(r => ({ nome: r.nome, tr: trRival(r), av: poolBot(r.uid)[0].id })).concat(online, [eu]).sort((a, b) => b.tr - a.tr);
+    const posEu = todos.indexOf(eu), linhas = todos.slice(0, 30).map((j, k) => [j, k + 1]);
+    if (posEu >= 30) linhas.push([eu, posEu + 1]);
+    let h = '<div class="card"><h2>🏆 Ranking <small>' + todos.length + ' jogadores</small></h2><div class="info">Os troféus que você ganha no Assalto sobem você aqui.' + (onlineAtivo() ? ' Jogadores de verdade aparecem com 🌐.' : onlineDisponivel() ? ' Ative o Assalto online para ver jogadores de verdade.' : ' Quando o modo online abrir, esta lista terá os jogadores reais.') + ' 🎁 Prêmios da temporada: em breve.</div><div class="as-rank">';
+    linhas.forEach(([j, pos]) => {
       const l = ligaDe(j.tr);
-      h += '<div class="as-rk' + (j.eu ? ' eu' : '') + '"><span class="as-pos">' + (k + 1) + '</span>' + (j.eu ? '<span class="as-av" style="width:34px;height:34px;display:inline-flex;overflow:hidden">' + avatarHtml(34) + '</span>' : miniRet(j.av, 34)) +
-        '<b>' + esc(j.nome) + (j.eu ? ' (você)' : '') + '</b><span class="as-lg" style="color:' + l.cor + '">' + l.ic + ' ' + l.n + '</span><span class="as-tt">🏆 ' + j.tr + '</span></div>';
+      h += '<div class="as-rk' + (j.eu ? ' eu' : '') + '"><span class="as-pos">' + pos + '</span>' + (j.eu ? '<span class="as-av" style="width:34px;height:34px;display:inline-flex;overflow:hidden">' + avatarHtml(34) + '</span>' : miniRet(j.av, 34)) +
+        '<b>' + (j.on ? '🌐 ' : '') + esc(j.nome) + (j.eu ? ' (você)' : '') + '</b><span class="as-lg" style="color:' + l.cor + '">' + l.ic + ' ' + l.n + '</span><span class="as-tt">🏆 ' + j.tr + '</span></div>';
     });
     return h + '</div></div>';
   }
   function telaAssalto() {
+    onlineGancho();
     const abas = '<div class="as-abas"><button class="' + (assaltoAba === "combate" ? "on" : "") + '" onclick="abaAssalto(\'combate\')">⚔️ Combate</button><button class="' + (assaltoAba === "ranking" ? "on" : "") + '" onclick="abaAssalto(\'ranking\')">🏆 Ranking</button></div>';
     return '<div class="as-tela">' + abas + (assaltoAba === "ranking" ? telaRanking() : telaCombate()) + '</div>';
   }
@@ -2828,7 +2850,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     if (r.materiais < REFORCO_CUSTO.materiais || r.municao < REFORCO_CUSTO.municao) { avisar("Recursos insuficientes."); return; }
     r.materiais -= REFORCO_CUSTO.materiais; r.municao -= REFORCO_CUSTO.municao;
     A.reforco = Math.min(Math.max(Date.now(), A.reforco || 0) + REFORCO_MS, Date.now() + 2 * REFORCO_MS);   // acumula no máximo 48 h
-    salvar(); desenhar();
+    salvar(); desenhar(); onlineSyncSoon();
   }
   function telaCombate() {
     normalizarGrupo(); normalizarDefesa();
@@ -2844,12 +2866,13 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       '<div class="as-bar"><i style="width:' + pct + '%"></i></div><div class="info">' + (prox ? 'Faltam ' + (prox.min - A.trofeus) + ' para ' + prox.ic + ' ' + prox.n : 'Liga máxima!') + '</div>' +
       '<div class="info">Seu grupo (até ' + grupoMax() + ') ataca o time de outro sobrevivente. Vencer dá troféus e recursos; perder custa troféus. Ninguém morre de verdade: o time volta inteiro.</div>' +
       '</div>'; // (o ID da conta fica no Pavilhão)
+    h += cardOnline();
     h += '<div class="as-duo"><div class="card"><h2>🗡️ Seu ataque</h2>' + chips(grupo.map(i => estado.equipe[i].id)) +
       '<div class="info">Poder: <b>' + meuPoder + '</b></div><button class="sec" onclick="abrirGrupo()">' + ICO_GRUPO + ' Editar grupo</button></div>';
     h += '<div class="card"><h2>🛡️ Sua defesa</h2>' + chips(def.map(i => estado.equipe[i].id)) +
-      '<div class="info">Poder: <b>' + poderEquipe(def) + '</b> · vale quando o online abrir.</div><button class="sec" onclick="abrirDefesa()">🛡️ Escolher defesa</button>' + reforcoHtml() + '</div></div>';
+      '<div class="info">Poder: <b>' + poderEquipe(def) + '</b>' + (onlineAtivo() ? ' · outros jogadores enfrentam este time, mesmo com você offline.' : ' · vale no modo online.') + '</div><button class="sec" onclick="abrirDefesa()">🛡️ Escolher defesa</button>' + reforcoHtml() + '</div></div>';
     const feitos = A.ops.filter(o => o.feito).length;
-    h += '<div class="card"><h2>🎯 Rivais <small>' + feitos + '/5 vencidos</small></h2><div class="info">Vença os 5 rivais para reiniciar a rodada. Quem te vencer fica <b>8 h</b> sem poder ser atacado de novo. Ao vencer você <b>rouba um dos itens</b> do rival; nada seu é perdido.</div>' +
+    h += '<div class="card"><h2>🎯 Rivais <small>' + feitos + '/5 vencidos</small></h2><div class="info">Vença os 5 rivais para reiniciar a rodada. Bot que te vencer e jogador que você atacar ficam <b>8 h</b> em espera. Ao vencer você <b>rouba um dos itens</b> do rival; nada seu é perdido.</div>' +
       '<div class="info">⚡ Cada assalto custa <b>' + ASSALTO_CUSTO + '</b> de ímpeto' + (estado.imp.v < ASSALTO_CUSTO ? ' <b style="color:#ff8a80">(você tem ' + estado.imp.v + ')</b>' : '') + '.</div>';
     A.ops.forEach((op, k) => {
       const pw = poderTime(op.time), r = meuPoder ? pw / meuPoder : 9;
@@ -2860,7 +2883,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
         '<div class="as-op-b"><span style="color:' + dif[1] + '">' + dif[0] + ' · poder ' + pw + '</span><span>🏆 +' + ganhoTrofeus(op) + ' / -' + perdaTrofeus(op) + '</span>' +
         '<button class="prim" ' + (op.feito || travaDe(op.uid) ? 'disabled' : '') + ' onclick="iniciarAssalto(' + k + ')">' + (op.feito ? '✓ Vencido' : travaDe(op.uid) ? '🔒 <span class="as-cd" data-ate="' + travaDe(op.uid) + '">' + fmtH(travaDe(op.uid) - Date.now()) + '</span>' : '⚔️ Atacar') + '</button></div></div>';
     });
-    return h + '<button class="sec" onclick="novosOponentes()">🔄 Buscar outros rivais</button></div>';
+    return h + (onlineAtivo() ? '<button class="sec" ' + (onl.carregando || onl.iniciando ? 'disabled' : '') + ' onclick="procurarJogador(false)">🔎 Procurar jogador</button></div>' : '<button class="sec" onclick="novosOponentes()">🔄 Buscar outros rivais</button></div>');
   }
 
   function iniciarAssalto(k) {
@@ -2871,7 +2894,9 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     normalizarGrupo();
     const aptos = grupoValido();
     if (!aptos.length) { avisar("Escolha pelo menos um sobrevivente (com vida) para atacar."); return; }
+    if (op.online && aptos.length < 3) { avisar("Para atacar jogadores, o grupo precisa ter de 3 a 5 personagens."); return; }
     if (!impGastar(ASSALTO_CUSTO)) return;
+    if (op.online) { if (!A.bloq) A.bloq = {}; A.bloq[op.uid] = Date.now() + ASSALTO_ESPERA; }   // 8 h de espera por jogador atacado
     salvar(); fecharModal();
     const { surv, bonusAtk, curaRod, lids } = criarAliados(aptos);
     surv.forEach(u => { u.hp = u.hpMax; });   // o assalto não gasta a vida do grupo
@@ -2889,7 +2914,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     batalha = {
       num: -200, rotulo: "Assalto", nome: op.nome, boss: false, pocas: [], predios: gerarPredios(70 + k),
       surv: surv, zumb: zumb, atual: 0, fase: "animando", rodada: 1, assalto: { k: k, uid: op.uid },
-      log: ["⚔️ Assalto contra " + op.nome + " (" + op.uid + ")!", "Time rival: " + op.time.map(t => t.nome).join(", ") + "."],
+      log: ["⚔️ Assalto contra " + op.nome + "!", "Time rival: " + op.time.map(t => t.nome).join(", ") + "."],
       recompensa: null, msg: "", titulo: null, curaRod: curaRod, bonusAtk: bonusAtk
     };
     if (lids.length) batalha.log.push("Liderança: " + lids.map(l => l.txt).join("; ") + ".");
@@ -2905,7 +2930,8 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     if (res === true) {
       const g = ganhoTrofeus(op), L = op.nivel;
       A.trofeus += g; A.vit++; A.seq++; op.res = "v";
-      if (!A.trR) A.trR = {}; A.trR[op.uid] = Math.max(0, op.trofeus - Math.round(g * 0.6)); op.trofeus = A.trR[op.uid];
+      if (op.online) { if (!Array.isArray(A.pendRes)) A.pendRes = []; A.pendRes.push({ uid: op.uid, ven: true, dt: -Math.round(g * 0.6) }); }
+      else { if (!A.trR) A.trR = {}; A.trR[op.uid] = Math.max(0, op.trofeus - Math.round(g * 0.6)); op.trofeus = A.trR[op.uid]; }
       const rc = comBonusColeta({ comida: Math.round(L * 5 + 10), materiais: Math.round(L * 4 + 8), municao: Math.round(L + 3) });
       estado.recursos.comida += rc.comida; estado.recursos.materiais += rc.materiais; estado.recursos.municao += rc.municao;
       const xpg = 18 + Math.round(L / 2), extra = ganharXp(xpg);
@@ -2918,7 +2944,10 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       batalha.msg = "Vitória! +" + g + " troféus." + batalha.nota;
     } else {
       const p = Math.min(A.trofeus, perdaTrofeus(op));
-      A.trofeus -= p; A.der++; A.seq = 0; op.res = "d"; if (!A.trR) A.trR = {}; A.trR[op.uid] = op.trofeus + p; op.trofeus = A.trR[op.uid]; if (!A.bloq) A.bloq = {}; A.bloq[op.uid] = Date.now() + ASSALTO_ESPERA;
+      A.trofeus -= p; A.der++; A.seq = 0; op.res = "d";
+      if (op.online) { if (!Array.isArray(A.pendRes)) A.pendRes = []; A.pendRes.push({ uid: op.uid, ven: false, dt: p }); }
+      else { if (!A.trR) A.trR = {}; A.trR[op.uid] = op.trofeus + p; op.trofeus = A.trR[op.uid]; }
+      if (!A.bloq) A.bloq = {}; A.bloq[op.uid] = Date.now() + ASSALTO_ESPERA;
       batalha.nota = "";
       batalha.titulo = res === false ? "DERROTA" : "RECUO";
       batalha.premios = [{ i: "🏆", n: "Troféus", q: "-" + p }];
@@ -2932,6 +2961,187 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       batalha.nota = (batalha.nota || "") + " Rodada completa! Os 5 rivais estão disponíveis de novo.";
     }
     salvar(); mostrarRecursos(); atualizarPainel();
+    if (op.online) { onlineEnviarPend().catch(() => {}); onlineSyncSoon(); }
+  }
+
+  // ---------- Assalto online (Firebase Realtime Database, via REST) ----------
+  // Preencha depois de criar o projeto no Firebase. Com os dois campos vazios o jogo fica 100% offline.
+  const ONLINE_CFG = { apiKey: "AIzaSyDPU0W8kQznG_yYx47b7n2Z5SlNMnhV-Xk", dbUrl: "https://estrada-do-amanha-default-rtdb.firebaseio.com" };
+  const onl = { perfil: null, uid: null, tk: null, tkAte: 0, lista: null, ultLista: 0, carregando: false, iniciando: false, sessao: false, ultTent: 0, erro: "", ult: "", ultEnvio: 0, tm: null };
+  function onlineDisponivel() { return !!(ONLINE_CFG.apiKey && ONLINE_CFG.dbUrl); }
+  function onlineAtivo() { return onlineDisponivel() && !!(estado.assalto && estado.assalto.online); }
+  function onlineChecarPerfil() {
+    const id = perfilAtual ? perfilAtual.id : null;
+    if (onl.perfil !== id) { clearTimeout(onl.tm); Object.assign(onl, { perfil: id, uid: null, tk: null, tkAte: 0, lista: null, ultLista: 0, carregando: false, iniciando: false, sessao: false, ultTent: 0, erro: "", ult: "", ultEnvio: 0, tm: null }); }
+  }
+  function nomeSeguro(s, pad) { const t = String(s == null ? "" : s).replace(/[<>&"'`\\\u0000-\u001f]/g, "").trim().slice(0, 20); return t || pad || ""; }
+  function desenharAssalto() { if (!batalha && abaAtual === "assalto") desenhar(); }
+
+  // login anônimo (o jogador não digita nada); o código de acesso fica guardado só neste aparelho
+  async function fbToken() {
+    onlineChecarPerfil();
+    if (onl.tk && Date.now() < onl.tkAte - 60000) return onl.tk;
+    const ch = "eda_fb_" + (perfilAtual ? perfilAtual.id : "x");
+    let g = null; try { g = JSON.parse(localStorage.getItem(ch) || "null"); } catch (e) {}
+    const guardar = rt => { try { localStorage.setItem(ch, JSON.stringify({ rt: rt })); } catch (e) {} };
+    let r;
+    if (g && g.rt) {
+      r = await fetch("https://securetoken.googleapis.com/v1/token?key=" + encodeURIComponent(ONLINE_CFG.apiKey), { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(g.rt) });
+      if (r.ok) { const j = await r.json(); onl.tk = j.id_token; onl.tkAte = Date.now() + (+j.expires_in) * 1000; onl.uid = j.user_id; guardar(j.refresh_token); return onl.tk; }
+    }
+    r = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=" + encodeURIComponent(ONLINE_CFG.apiKey), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ returnSecureToken: true }) });
+    if (!r.ok) throw new Error("auth");
+    const j = await r.json(); onl.tk = j.idToken; onl.tkAte = Date.now() + (+j.expiresIn) * 1000; onl.uid = j.localId; guardar(j.refreshToken);
+    return onl.tk;
+  }
+  async function fbUid() { await fbToken(); return onl.uid; }
+  async function fb(metodo, caminho, corpo, consulta) {
+    const tk = await fbToken();
+    const url = ONLINE_CFG.dbUrl.replace(/\/+$/, "") + "/" + caminho + ".json?auth=" + encodeURIComponent(tk) + (consulta ? "&" + consulta : "");
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(url, { method: metodo, body: corpo == null ? undefined : JSON.stringify(corpo), signal: ctl.signal });
+      if (!r.ok) throw new Error("http" + r.status);
+      return await r.json();
+    } finally { clearTimeout(t); }
+  }
+
+  // foto da minha defesa (3 a 5 personagens). O reforço vai como horário; quem ataca aplica os +10% se ainda valer
+  function instantaneoDefesa() {
+    normalizarDefesa();
+    const idx = defesaIdx(); if (idx.length < 3) return null;
+    const itens = [];
+    const t = idx.map(i => {
+      const s = estado.equipe[i];
+      Object.keys(s.equip || {}).forEach(k => { const id = s.equip[k]; if (id && ITENS_ROUBO.indexOf(id) >= 0 && itens.indexOf(id) < 0) itens.push(id); });
+      return { id: s.id, nome: nomeSeguro(s.nome, "Sobrevivente"), nivel: s.nivel, hp: Math.round(hpMaxEf(s)), atk: Math.round(atkEf(s) * 10) / 10, def: s.defesa };
+    });
+    const A = estado.assalto, o = { nome: nomeSeguro(perfilAtual ? perfilAtual.nome : "", "Sobrevivente"), tr: Math.max(0, Math.round(A.trofeus)), nv: Math.round(nivelRef()), t: t, rf: A.reforco || 0 };
+    if (itens.length) o.itens = itens.slice(0, 3);
+    return o;
+  }
+  async function onlineSync(forcar) {
+    if (!onlineAtivo()) return;
+    const snap = instantaneoDefesa(); if (!snap) return;
+    const chave = JSON.stringify(snap);
+    if (!forcar && chave === onl.ult && Date.now() - onl.ultEnvio < 6 * 3600 * 1000) return;
+    const uid = await fbUid();
+    snap.em = { ".sv": "timestamp" };
+    await fb("PUT", "defesas/" + uid, snap);
+    onl.ult = chave; onl.ultEnvio = Date.now();
+  }
+  function onlineSyncSoon() {
+    if (!onlineAtivo()) return;
+    clearTimeout(onl.tm);
+    onl.tm = setTimeout(() => { onlineSync(false).catch(() => {}); }, 1500);
+  }
+
+  // resultados de quem atacou minha defesa enquanto eu estava fora
+  async function onlineReceber() {
+    const uid = await fbUid(), r = await fb("GET", "resultados/" + uid);
+    if (!r || typeof r !== "object") return 0;
+    const A = estado.assalto; if (!Array.isArray(A.defLog)) A.defLog = []; if (!Array.isArray(A.defVistos)) A.defVistos = [];
+    let n = 0;
+    Object.keys(r).forEach(k => {
+      const e = r[k];
+      if (A.defVistos.indexOf(k) >= 0 || !e || typeof e.dt !== "number") return;
+      const antes = A.trofeus; A.trofeus = Math.max(0, A.trofeus + Math.max(-40, Math.min(40, Math.round(e.dt))));
+      A.defLog.unshift({ nome: nomeSeguro(e.nome, "Alguém"), ven: !!e.ven, dt: A.trofeus - antes, em: +e.em || Date.now() });
+      A.defVistos.unshift(k); n++;
+    });
+    A.defLog = A.defLog.slice(0, 15); A.defVistos = A.defVistos.slice(0, 80);
+    if (n) salvar();
+    await Promise.all(Object.keys(r).map(k => fb("DELETE", "resultados/" + uid + "/" + k).catch(() => {})));
+    return n;
+  }
+  // resultado dos meus ataques a jogadores: fica numa fila e é enviado quando houver conexão
+  async function onlineEnviarPend() {
+    const A = estado.assalto; if (!onlineAtivo() || !Array.isArray(A.pendRes) || !A.pendRes.length) return;
+    const uid = await fbUid(), nome = nomeSeguro(perfilAtual ? perfilAtual.nome : "", "Sobrevivente");
+    for (const p of A.pendRes.slice()) {
+      await fb("POST", "resultados/" + p.uid, { de: uid, nome: nome, ven: !!p.ven, dt: Math.max(-40, Math.min(40, Math.round(p.dt))), em: { ".sv": "timestamp" } });
+      A.pendRes.splice(A.pendRes.indexOf(p), 1); salvar();
+    }
+  }
+  function limparJogador(uid, v) {
+    if (!v || typeof v !== "object" || !Array.isArray(v.t)) return null;
+    const n = x => Number.isFinite(+x) ? +x : 0, lim = (x, a, b) => Math.max(a, Math.min(b, n(x)));
+    const t = v.t.filter(u => u && PERSONAGENS.some(d => d.id === u.id)).slice(0, 5).map(u => ({ id: u.id, nome: nomeSeguro(u.nome, "Sobrevivente"), nivel: Math.round(lim(u.nivel, 1, 99)), hp: Math.round(lim(u.hp, 1, 20000)), atk: Math.round(lim(u.atk, 0, 2000) * 10) / 10, def: lim(u.def, 0, 200) }));
+    if (t.length < 3 || Date.now() - n(v.em) > 21 * 86400000) return null;
+    return { uid: uid, nome: nomeSeguro(v.nome, "Sobrevivente"), tr: Math.round(lim(v.tr, 0, 6000)), nv: Math.round(lim(v.nv, 1, 99)), t: t, itens: Array.isArray(v.itens) ? v.itens.filter(i => typeof i === "string").slice(0, 3) : [], rf: n(v.rf) };
+  }
+  // baixa a lista de jogadores UMA vez (perto dos meus troféus + os do topo). Depois só se usa a lista em memória.
+  async function onlineCarregar(forcar) {
+    if (onl.lista && !forcar) return;
+    const uid = await fbUid(), tr = estado.assalto.trofeus, q = x => "orderBy=" + encodeURIComponent('"tr"') + x;
+    const res = await Promise.all([
+      fb("GET", "defesas", null, q("&startAt=" + Math.max(0, tr - 400) + "&endAt=" + (tr + 400) + "&limitToFirst=40")),
+      fb("GET", "defesas", null, q("&limitToLast=20"))
+    ]);
+    const mapa = {};
+    res.forEach(r => { if (r && typeof r === "object") Object.keys(r).forEach(k => { if (k === uid) return; const j = limparJogador(k, r[k]); if (j) mapa[k] = j; }); });
+    onl.lista = Object.keys(mapa).map(k => mapa[k]); onl.ultLista = Date.now();
+  }
+  async function onlineIniciar() {
+    onlineChecarPerfil();
+    if (!onlineAtivo() || onl.iniciando) return;
+    onl.iniciando = true; onl.ultTent = Date.now(); desenharAssalto();
+    try {
+      await fbToken();
+      await onlineReceber();
+      await onlineEnviarPend();
+      await onlineSync(false);
+      await onlineCarregar(false);
+      onl.erro = ""; onl.sessao = true;
+      const A = estado.assalto;
+      if (onl.lista && onl.lista.length && !A.ops.some(o => o.online) && A.ops.some(o => !o.feito)) gerarOponentes(A.ops.filter(o => o.feito));
+      salvar();
+    } catch (e) { onl.erro = "Sem conexão: usando rivais offline."; }
+    onl.iniciando = false; desenharAssalto();
+  }
+  function onlineGancho() {
+    onlineChecarPerfil();
+    if (!onlineAtivo()) return;
+    if (!onl.sessao) { if (!onl.iniciando && Date.now() - onl.ultTent > 30000) onlineIniciar(); }
+    else onlineSyncSoon();
+  }
+  function ativarOnline() {
+    if (!onlineDisponivel()) return;
+    estado.assalto.online = true; salvar(); onl.sessao = false; onl.ultTent = 0; desenhar();
+  }
+  async function desativarOnline() {
+    const A = estado.assalto; A.online = false; A.pendRes = [];
+    gerarOponentes(A.ops.filter(o => o.feito && !o.online)); desenhar();
+    avisar("Assalto online desativado. Seus dados foram removidos do servidor.");
+    try { const uid = await fbUid(); await fb("DELETE", "defesas/" + uid); } catch (e) {}
+    onl.lista = null; onl.ult = ""; onl.sessao = false;
+  }
+  async function procurarJogador(forcar) {
+    onlineChecarPerfil();
+    if (!onlineAtivo() || onl.carregando || onl.iniciando) return;
+    if (forcar && onl.lista && Date.now() - onl.ultLista < 60000) { avisar("A lista foi atualizada agora há pouco. Tente de novo em instantes."); return; }
+    onl.carregando = true; desenharAssalto();
+    let ok = true;
+    try { await onlineCarregar(!!forcar); onl.erro = ""; } catch (e) { ok = false; onl.erro = "Sem conexão: usando rivais offline."; }
+    onl.carregando = false;
+    const A = estado.assalto; gerarOponentes(A.ops.filter(o => o.feito)); desenharAssalto();
+    const n = A.ops.filter(o => o.online).length;
+    avisar(!ok ? "Sem conexão. Mostrando rivais offline." : n ? n + " jogador(es) encontrado(s)." : "Nenhum jogador disponível agora. Mostrando bots.");
+  }
+  function haTempo(ms) { const m = Math.max(1, Math.round((Date.now() - ms) / 60000)); return m < 60 ? "há " + m + " min" : m < 1440 ? "há " + Math.round(m / 60) + " h" : "há " + Math.round(m / 1440) + " d"; }
+  function cardOnline() {
+    if (!onlineDisponivel()) return "";
+    const A = estado.assalto;
+    if (!A.online) return '<div class="card"><h2>🌐 Assalto online</h2><div class="info">Enfrente o time de defesa de outros jogadores, mesmo com eles desligados, e tenha o seu enfrentado por eles. Ao ativar, o servidor guarda só o seu nome de jogador, seus troféus e o time de defesa (nível e atributos). Dá para desativar quando quiser.</div><button class="prim" onclick="ativarOnline()">🌐 Ativar Assalto online</button></div>';
+    const busy = onl.carregando || onl.iniciando;
+    const st = busy ? "⏳ Procurando jogadores..." : onl.erro ? "⚠️ " + esc(onl.erro) : onl.lista ? "🟢 Conectado · " + onl.lista.length + " jogador(es) na lista" : "⏳ Conectando...";
+    let h = '<div class="card"><h2>🌐 Assalto online</h2><div class="info">' + st + '</div>';
+    if (defesaIdx().length < 3) h += '<div class="info" style="color:#ffb74d">⚠️ Escolha de 3 a 5 personagens na defesa para aparecer para os outros jogadores.</div>';
+    else h += '<div class="info">Sua defesa está disponível: outros jogadores podem enfrentá-la mesmo com você offline. Atacar jogadores exige um grupo de 3 a 5.</div>';
+    if (A.defLog && A.defLog.length) {
+      h += '<div class="info"><b>🛡️ Defesas recentes</b></div>' + A.defLog.slice(0, 5).map(d => '<div class="info">' + esc(d.nome) + (d.ven ? ' te venceu' : ' foi derrotado') + ' · ' + (d.dt >= 0 ? '+' : '') + d.dt + ' 🏆 · ' + haTempo(d.em) + '</div>').join('');
+    }
+    return h + '<div class="on-bt"><button class="sec" ' + (busy ? 'disabled' : '') + ' onclick="procurarJogador(true)">🔄 Recarregar lista</button><button class="sec" onclick="desativarOnline()">Desativar</button></div></div>';
   }
 
   // ---------- Campo (tela inicial) ----------
