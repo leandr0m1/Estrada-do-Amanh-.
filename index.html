@@ -1517,6 +1517,7 @@
       deposito: { nivel: 1, ultimaColeta: Date.now() },
       jogador: { nivel: 1, xp: 0 },
       imp: { v: 15, t: Date.now() },
+      assEn: { v: 6, t: Date.now() },
       v: 9,
       fasesConcluidas: 0,
       finalVisto: false,
@@ -1552,6 +1553,8 @@
     if (!e.cla || typeof e.cla.id !== "string") e.cla = null;
     if (typeof e.ajudaClaDia !== "string") e.ajudaClaDia = "";
     if (typeof e.presente2027 !== "boolean") e.presente2027 = false;
+    if (typeof e.cardEnviado !== "boolean") e.cardEnviado = e.correio.some(c => c.pers === "card");
+    { let achou = false; e.correio = e.correio.filter(c => { if (c.pers !== "card" || c.recebido) return true; if (achou) return false; achou = true; return true; }); }   // tira cartas repetidas do Mr. Card (bug antigo)
     if (Array.isArray(e.equipe)) e.equipe = e.equipe.filter(x => !x.convidado);
     if (typeof e.mixelaLiberada !== "boolean") e.mixelaLiberada = false;
     if (typeof e.moldura !== "string") e.moldura = "";
@@ -1566,6 +1569,7 @@
       for (let k = 1; k <= (cd.extras || 0); k++) nv = Math.max(nv, REQ_EXTRA[k] || 1);
       e.jogador = { nivel: Math.min(NIVEL_JOGADOR_MAX, nv), xp: 0 };
     }
+    if (!e.assEn || typeof e.assEn.v !== "number") e.assEn = { v: 6, t: Date.now() };
     if (!e.imp || typeof e.imp.v !== "number") e.imp = { v: 15 + (e.jogador.nivel - 1), t: Date.now() };
     if (!e.garagem) e.garagem = { pecas: {}, veiculo: false };
     if (!e.garagem.pecas) e.garagem.pecas = {};
@@ -2329,6 +2333,23 @@
     mostrarRecursos();
     return true;
   }
+  // ---------- Energia de assalto (separada do ímpeto) ----------
+  const AE_MAX = 6, AE_REGEN_MS = 20 * 60 * 1000, AE_CUSTO = 1;   // 6 assaltos guardados, +1 a cada 20 min
+  function aeAtualizar() {
+    const e = estado.assEn, agora = Date.now();
+    if (e.v >= AE_MAX) { e.t = agora; return; }
+    if (agora < e.t) { e.t = agora; return; }
+    const n = Math.floor((agora - e.t) / AE_REGEN_MS);
+    if (n > 0) { e.v = Math.min(AE_MAX, e.v + n); e.t = e.v >= AE_MAX ? agora : e.t + n * AE_REGEN_MS; }
+  }
+  function aeMs() { const e = estado.assEn; return e.v >= AE_MAX ? 0 : Math.max(0, AE_REGEN_MS - (Date.now() - e.t)); }
+  function aeTexto() { aeAtualizar(); return '⚡ Energia de assalto: <b>' + estado.assEn.v + '/' + AE_MAX + '</b>' + (estado.assEn.v < AE_MAX ? ' · +1 em ' + fmtMs(aeMs()) : ' · cheia'); }
+  function aeGastar(c) {
+    aeAtualizar();
+    if (estado.assEn.v < c) { avisar("Sem energia de assalto. Próxima em " + fmtMs(aeMs()) + "."); return false; }
+    if (estado.assEn.v >= AE_MAX) estado.assEn.t = Date.now();
+    estado.assEn.v -= c; return true;
+  }
   function impDevolver(n) { estado.imp.v += n; mostrarRecursos(); }   // pode passar do máximo (não perde ímpeto ganho)
   // soma XP; devolve texto com os níveis ganhos
   function ganharXp(x) {
@@ -3017,7 +3038,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       '<div class="info">Poder: <b>' + poderEquipe(def) + '</b>' + (onlineAtivo() ? ' · outros jogadores enfrentam este time, mesmo com você offline.' : ' · vale no modo online.') + '</div><button class="sec" onclick="abrirDefesa()">🛡️ Escolher defesa</button>' + reforcoHtml() + '</div></div>';
     const feitos = A.ops.filter(o => o.feito).length;
     h += '<div class="card"><h2>🎯 Rivais <small>' + feitos + '/5 vencidos</small></h2><div class="info">Vença os 5 rivais para reiniciar a rodada. Bot que te vencer e jogador que você atacar ficam <b>8 h</b> em espera. Ao vencer você <b>rouba um dos itens</b> do rival; nada seu é perdido.</div>' +
-      '<div class="info">⚡ Cada assalto custa <b>' + ASSALTO_CUSTO + '</b> de ímpeto' + (estado.imp.v < ASSALTO_CUSTO ? ' <b style="color:#ff8a80">(você tem ' + estado.imp.v + ')</b>' : '') + '.</div>';
+      '<div class="info" id="ae-info">' + aeTexto() + ' · cada assalto custa <b>' + AE_CUSTO + '</b> (não usa o ímpeto das fases).</div>';
     A.ops.forEach((op, k) => {
       const pw = poderTime(op.time), r = meuPoder ? pw / meuPoder : 9;
       const dif = r < 0.85 ? ['Fácil', '#7bd88f'] : r < 1.15 ? ['Equilibrado', '#f1c40f'] : ['Difícil', '#ff8a80'];
@@ -3039,7 +3060,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     const aptos = grupoValido();
     if (!aptos.length) { avisar("Escolha pelo menos um sobrevivente (com vida) para atacar."); return; }
     if (op.online && aptos.length < 3) { avisar("Para atacar jogadores, o grupo precisa ter de 3 a 5 personagens."); return; }
-    if (!impGastar(ASSALTO_CUSTO)) return;
+    if (!aeGastar(AE_CUSTO)) return;
     if (op.online) { if (!A.bloq) A.bloq = {}; A.bloq[op.uid] = Date.now() + ASSALTO_ESPERA; }   // 8 h de espera por jogador atacado
     salvar(); fecharModal();
     const { surv, bonusAtk, curaRod, lids } = criarAliados(aptos);
@@ -3101,7 +3122,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     }
     if (res === true) op.feito = true;   // venceu: fica fora até a rodada reiniciar; perdeu: trava por 8 h (já marcado acima)
     A.melhor = Math.max(A.melhor || 0, A.trofeus);
-    if ((A.vit || 0) + (A.der || 0) >= 30 && !temPers("card")) { const gt = darPers("card", "Você completou 30 assaltos e chamou a atenção de um contrabandista. Mr. Card quer se juntar ao seu grupo."); if (gt) { batalha.nota = (batalha.nota || "") + gt; batalha.msg = (batalha.msg || "") + gt; } }   // 30 assaltos: chega o Mr. Card
+    if ((A.vit || 0) + (A.der || 0) >= 30 && !temPers("card") && !estado.cardEnviado) { estado.cardEnviado = true; const gt = darPers("card", "Você completou 30 assaltos e chamou a atenção de um contrabandista. Mr. Card quer se juntar ao seu grupo."); if (gt) { batalha.nota = (batalha.nota || "") + gt; batalha.msg = (batalha.msg || "") + gt; } }   // 30 assaltos: chega o Mr. Card
     if (A.ops.every(o => o.feito)) {   // atacou os 5: nova rodada, tudo liberado
       A.rodada = (A.rodada || 1) + 1; gerarOponentes();
       batalha.nota = (batalha.nota || "") + " Rodada completa! Os 5 rivais estão disponíveis de novo.";
@@ -5046,9 +5067,17 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     batalha.fase = "fim";
     clearTimeout(timerGrunhido);
     if (res && Math.random() < 0.3) sfx("vitoria", 0.7, 0.3);
-    if (batalha.horda) { terminarHorda(res); return; }
-    if (batalha.rota) { terminarRota(res); return; }
-    if (batalha.assalto) { terminarAssalto(res); return; }
+    if (batalha.horda || batalha.rota || batalha.assalto) {
+      try { if (batalha.horda) terminarHorda(res); else if (batalha.rota) terminarRota(res); else terminarAssalto(res); }
+      catch (err) {   // nunca deixa o jogo preso na tela de resultado: mostra o painel e o motivo do erro
+        console.error(err);
+        if (!batalha.titulo) batalha.titulo = res === true ? "VITÓRIA" : res === false ? "DERROTA" : "RECUO";
+        batalha.nota = (batalha.nota || "") + " ⚠️ Houve um erro ao fechar o combate (" + String(err && err.message || err).slice(0, 80) + "). Seu progresso foi salvo; toque em Próximo.";
+        try { salvar(); mostrarRecursos(); } catch (e2) {}
+      }
+      try { atualizarPainel(); } catch (e3) {}
+      return;
+    }
     const mortes = [];
     batalha.surv.forEach(u => {
       const s = estado.equipe[u.ref];
@@ -6156,7 +6185,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   setInterval(() => {
     if (abaAtual === "assalto" && !batalha) document.querySelectorAll(".as-cd").forEach(e => { const r = +e.dataset.ate - Date.now(); if (r <= 0) desenhar(); else e.textContent = fmtH(r); });
   }, 1000);
-  setInterval(() => { finalizarTreinos(); atualizarTimers(); const v0 = estado.imp.v; impAtualizar(); if (estado.imp.v !== v0) { mostrarRecursos(); salvar(); } }, 1000);
+  setInterval(() => { finalizarTreinos(); atualizarTimers(); const ae = document.getElementById('ae-info'); if (ae) ae.innerHTML = aeTexto(); const v0 = estado.imp.v; impAtualizar(); if (estado.imp.v !== v0) { mostrarRecursos(); salvar(); } }, 1000);
 
   iniciarArrasto();
   montarTitulo();
