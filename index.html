@@ -3613,7 +3613,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   function zcAplicar() {
     const c = document.querySelector(".campo"), st = c && c.querySelector(".campo-stage");
     if (!c || !st) return;
-    if (!zcAtivo()) { st.style.transform = ""; st.style.removeProperty("--inv"); return; }
+    if (!zcAtivo()) { st.style.transform = ""; st.style.removeProperty("--inv"); st.style.removeProperty("--pq"); return; }
     const W = c.clientWidth, H = c.clientHeight, sh = W * 803 / 600;
     const min = Math.min(1, H / sh);
     if (!zc.ini) { zc.s = Math.min(1, min * 1.35); zc.tx = (W - W * zc.s) / 2; zc.ty = Math.min(0, -sh * zc.s * 0.06); zc.ini = true; }   // abre com o campo inteiro à vista, centralizado
