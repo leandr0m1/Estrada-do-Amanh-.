@@ -315,6 +315,9 @@
   /* ===== Acabamento premium ===== */
   body { font-family: "Segoe UI", "SF Pro Text", Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
   .logo b { font-weight: 900; text-shadow: 0 2px 0 #000, 0 0 12px rgba(240,180,69,.35); }
+  .hud-marra { flex: .9; display: flex; align-items: center; padding: 6px 8px; border-radius: 14px; cursor: pointer; background: linear-gradient(#6b5336, #3f2f1c); border: 2px solid #20160c; box-shadow: inset 0 0 0 1px #b08a58, inset 0 8px 10px rgba(255,255,255,.07), 0 3px 6px rgba(0,0,0,.55); min-width: 0; }
+  .as-mar { font-size: 12px; opacity: .85; margin-left: 4px; white-space: nowrap; }
+  .hud-bar.mar i { background: linear-gradient(#ff9a8a, #c4372a); } .hud-marra.vazio .hud-bar.mar i { background: #5a2018; }
   /* HUD: nível + ímpeto */
   .recursos { display: flex; gap: 8px; align-items: stretch; margin-top: 8px; }
   .hud-nv, .hud-imp { flex: 1; display: flex; align-items: center; gap: 9px; padding: 6px 10px 6px 6px; border-radius: 14px; cursor: pointer;
@@ -557,7 +560,7 @@
     .recursos { order: 1; flex: 1; margin: 0 !important; min-width: 0; }
     .snd { order: 2; margin: 0 !important; flex: none; }
     .jog { order: 3; margin: 0 !important; flex: none; max-width: 30vw; }
-    .hud-nv, .hud-imp { padding: 3px 8px 3px 4px; }
+    .hud-nv, .hud-imp { padding: 3px 8px 3px 4px; } .hud-marra { padding: 3px 6px; }
     .nav { top: 0; right: auto; width: calc(84px + var(--sl)); flex-direction: column; border-top: 0 !important; border-right: 3px solid #1f160d; box-shadow: 3px 0 8px rgba(0,0,0,.5) !important; padding-left: var(--sl); }
     .nav button { flex: 1; border-left: 0 !important; border-bottom: 1px solid rgba(0,0,0,.35); border-top: 0 !important; padding: 2px 2px 3px; font-size: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .nav button.ativa { border-top: 0 !important; box-shadow: inset 3px 0 0 var(--ouro); }
@@ -723,6 +726,16 @@
   @media (orientation: landscape) and (max-height: 700px) { #chat-btn { right: auto; left: calc(94px + var(--sl, 0px)); bottom: 12px; width: 44px; height: 44px; font-size: 20px; } .ch-box { height: 94vh; margin-left: calc(84px + var(--sl, 0px)); border-radius: 14px 14px 0 0; } #chat-ov { justify-content: center; } }
   .ch-abas { display: flex; gap: 6px; padding: 6px 10px 0; background: #1c140d; } .ch-abas button { flex: 1; padding: 7px 4px; border-radius: 8px 8px 0 0; border: 2px solid #3a2d20; border-bottom: 0; background: #2a2016; color: #cdbb9f; font-size: 13px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ch-abas button.on { background: #4a3a28; color: #f6e7c1; border-color: #b89b62; }
   .ch-mu { float: right; background: none; border: 0; padding: 0 2px; font-size: 12px; opacity: .5; } .ch-mu2 { text-align: center; } .ch-mu2 button { background: none; border: 0; color: #a89b84; font-size: 11px; text-decoration: underline; padding: 2px; }
+  @media (orientation: portrait) {
+    .recursos { gap: 5px; }
+    .hud-nv, .hud-imp, .hud-marra { padding: 4px 6px 4px 5px; gap: 5px; border-radius: 12px; overflow: hidden; }
+    .hud-nv { flex: 1.05; } .hud-imp { flex: 1.1; } .hud-marra { flex: 1; }
+    .medalha { width: 34px; height: 34px; padding: 2px; } .medalha b { font-size: 14px; } .medalha small { font-size: 6px; letter-spacing: 1px; }
+    .raio { width: 20px; height: 20px; }
+    .hud-rot { font-size: 10px; letter-spacing: .3px; } .hud-rot b { font-size: 14px; margin-left: 2px; } .hud-rot u { font-size: 10px; }
+    .hud-tx em { font-size: 9.5px; letter-spacing: 0; white-space: nowrap; } .hud-bar { height: 7px; }
+    .hud-tx { gap: 2px; }
+  }
   .cr-li.novo { border-color: #c9983a; }
   .cr-env { font-size: 24px; }
   .cr-tx { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -2333,22 +2346,23 @@
     mostrarRecursos();
     return true;
   }
-  // ---------- Energia de assalto (separada do ímpeto) ----------
-  const AE_MAX = 6, AE_REGEN_MS = 20 * 60 * 1000, AE_CUSTO = 1;   // 6 assaltos guardados, +1 a cada 20 min
+  // ---------- Marra: energia dos assaltos (separada do ímpeto) ----------
+  const AE_BASE = 6, AE_REGEN_MS = 20 * 60 * 1000, AE_CUSTO = 1;   // 6 assaltos guardados, +1 a cada 20 min
+  function aeMax() { return AE_BASE + Math.floor((estado.jogador.nivel || 1) / 15); }   // +1 de Marra a cada 15 níveis
   function aeAtualizar() {
     const e = estado.assEn, agora = Date.now();
-    if (e.v >= AE_MAX) { e.t = agora; return; }
+    if (e.v >= aeMax()) { e.t = agora; return; }
     if (agora < e.t) { e.t = agora; return; }
     const n = Math.floor((agora - e.t) / AE_REGEN_MS);
-    if (n > 0) { e.v = Math.min(AE_MAX, e.v + n); e.t = e.v >= AE_MAX ? agora : e.t + n * AE_REGEN_MS; }
+    if (n > 0) { e.v = Math.min(aeMax(), e.v + n); e.t = e.v >= aeMax() ? agora : e.t + n * AE_REGEN_MS; }
   }
-  function aeMs() { const e = estado.assEn; return e.v >= AE_MAX ? 0 : Math.max(0, AE_REGEN_MS - (Date.now() - e.t)); }
-  function aeTexto() { aeAtualizar(); return '⚡ Energia de assalto: <b>' + estado.assEn.v + '/' + AE_MAX + '</b>' + (estado.assEn.v < AE_MAX ? ' · +1 em ' + fmtMs(aeMs()) : ' · cheia'); }
+  function aeMs() { const e = estado.assEn; return e.v >= aeMax() ? 0 : Math.max(0, AE_REGEN_MS - (Date.now() - e.t)); }
+  function aeTexto() { aeAtualizar(); return '💪 Marra: <b>' + estado.assEn.v + '/' + aeMax() + '</b>' + (estado.assEn.v < aeMax() ? ' · +1 em ' + fmtMs(aeMs()) : ' · cheia'); }
   function aeGastar(c) {
     aeAtualizar();
-    if (estado.assEn.v < c) { avisar("Sem energia de assalto. Próxima em " + fmtMs(aeMs()) + "."); return false; }
-    if (estado.assEn.v >= AE_MAX) estado.assEn.t = Date.now();
-    estado.assEn.v -= c; return true;
+    if (estado.assEn.v < c) { avisar("Sem Marra para o assalto. Próxima em " + fmtMs(aeMs()) + "."); return false; }
+    if (estado.assEn.v >= aeMax()) estado.assEn.t = Date.now();
+    estado.assEn.v -= c; mostrarRecursos(); avisar("💪 -" + c + " de Marra (restam " + estado.assEn.v + "/" + aeMax() + ")"); return true;
   }
   function impDevolver(n) { estado.imp.v += n; mostrarRecursos(); }   // pode passar do máximo (não perde ímpeto ganho)
   // soma XP; devolve texto com os níveis ganhos
@@ -2360,10 +2374,11 @@
       j.xp -= xpNecessario(j.nivel);
       j.nivel += 1; sobe += 1;
       estado.imp.v += IMP_POR_NIVEL;
+      if (j.nivel % 15 === 0 && estado.assEn) estado.assEn.v += 1;   // ganha 1 de Marra ao chegar no nível 15 / 30
     }
     if (j.nivel >= NIVEL_JOGADOR_MAX) j.xp = 0;
     mostrarRecursos();
-    return sobe ? " NÍVEL " + j.nivel + "! +" + (IMP_POR_NIVEL * sobe) + " ⚡ de ímpeto." : "";
+    return sobe ? " NÍVEL " + j.nivel + "! +" + (IMP_POR_NIVEL * sobe) + " ⚡ de ímpeto." + (j.nivel % 15 === 0 ? " +1 💪 de Marra máxima!" : "") : "";
   }
   function infoImpeto() {
     impAtualizar();
@@ -3038,7 +3053,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       '<div class="info">Poder: <b>' + poderEquipe(def) + '</b>' + (onlineAtivo() ? ' · outros jogadores enfrentam este time, mesmo com você offline.' : ' · vale no modo online.') + '</div><button class="sec" onclick="abrirDefesa()">🛡️ Escolher defesa</button>' + reforcoHtml() + '</div></div>';
     const feitos = A.ops.filter(o => o.feito).length;
     h += '<div class="card"><h2>🎯 Rivais <small>' + feitos + '/5 vencidos</small></h2><div class="info">Vença os 5 rivais para reiniciar a rodada. Bot que te vencer e jogador que você atacar ficam <b>8 h</b> em espera. Ao vencer você <b>rouba um dos itens</b> do rival; nada seu é perdido.</div>' +
-      '<div class="info" id="ae-info">' + aeTexto() + ' · cada assalto custa <b>' + AE_CUSTO + '</b> (não usa o ímpeto das fases).</div>';
+      '<div class="info" id="ae-info">' + aeTexto() + ' · cada assalto custa <b>' + AE_CUSTO + '</b> de Marra (não usa o ímpeto).</div>';
     A.ops.forEach((op, k) => {
       const pw = poderTime(op.time), r = meuPoder ? pw / meuPoder : 9;
       const dif = r < 0.85 ? ['Fácil', '#7bd88f'] : r < 1.15 ? ['Equilibrado', '#f1c40f'] : ['Difícil', '#ff8a80'];
@@ -3046,7 +3061,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
         '<div class="as-chips">' + op.time.map(t => miniRet(t.id, 34)).join('') + '</div>' +
         '<div class="as-itens">🎒 Itens para roubar: ' + op.itens.map(i => '<span title="' + ITENS[i].nome + '">' + ITENS[i].icone + '</span>').join(' ') + '</div>' +
         '<div class="as-op-b"><span style="color:' + dif[1] + '">' + dif[0] + ' · poder ' + pw + '</span><span>🏆 +' + ganhoTrofeus(op) + ' / -' + perdaTrofeus(op) + '</span>' +
-        '<button class="prim" ' + (op.feito || travaDe(op.uid) ? 'disabled' : '') + ' onclick="iniciarAssalto(' + k + ')">' + (op.feito ? '✓ Vencido' : travaDe(op.uid) ? '🔒 <span class="as-cd" data-ate="' + travaDe(op.uid) + '">' + fmtH(travaDe(op.uid) - Date.now()) + '</span>' : '⚔️ Atacar') + '</button></div></div>';
+        '<button class="prim" ' + (op.feito || travaDe(op.uid) ? 'disabled' : '') + ' onclick="iniciarAssalto(' + k + ')">' + (op.feito ? '✓ Vencido' : travaDe(op.uid) ? '🔒 <span class="as-cd" data-ate="' + travaDe(op.uid) + '">' + fmtH(travaDe(op.uid) - Date.now()) + '</span>' : '⚔️ Atacar <small class="as-mar">💪 -' + AE_CUSTO + '</small>') + '</button></div></div>';
     });
     return h + (onlineAtivo() ? '<button class="sec" ' + (onl.carregando || onl.iniciando ? 'disabled' : '') + ' onclick="procurarJogador(false)">🔎 Procurar jogador</button></div>' : '<button class="sec" onclick="novosOponentes()">🔄 Buscar outros rivais</button></div>');
   }
@@ -4103,7 +4118,21 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   const IMP_COMPRA_MAX = 5, IMP_COMPRA_QT = 2;
   function hojeStr() { const d = new Date(); return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate(); }
   function comprasImpHoje() { const c = estado.compraImp; return c.dia === hojeStr() ? c.n : 0; }
-  function custoImpeto() { return 300 + 150 * comprasImpHoje(); }
+  function custoImpeto() { return 300 + 100 * comprasImpHoje(); }
+  const MAR_COMPRA_MAX = 5, MAR_COMPRA_QT = 2;
+  function comprasMarHoje() { const c = estado.compraMar; return c && c.dia === hojeStr() ? c.n : 0; }
+  function custoMarra() { return Math.round(custoImpetoPara(comprasMarHoje()) / 2); }   // metade do preço do ímpeto
+  function custoImpetoPara(n) { return 300 + 100 * n; }
+  function comprarMarra() {
+    const n = comprasMarHoje();
+    if (n >= MAR_COMPRA_MAX) { avisar("Limite de hoje atingido. Volta amanhã."); return; }
+    const c = custoMarra();
+    if (estado.recursos.comida < c) { avisar("Comida insuficiente (precisa de " + c + ")."); return; }
+    estado.recursos.comida -= c;
+    estado.compraMar = { dia: hojeStr(), n: n + 1 };
+    estado.assEn.v += MAR_COMPRA_QT; mostrarRecursos(); salvar(); desenhar();
+    avisar("+" + MAR_COMPRA_QT + " 💪 de Marra por " + c + " de comida.");
+  }
   function comprarImpeto() {
     const n = comprasImpHoje();
     if (n >= IMP_COMPRA_MAX) { avisar("Limite de hoje atingido. Volta amanhã."); return; }
@@ -4131,7 +4160,12 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   function cardIntendencia() {
     const n = comprasImpHoje(), fim = n >= IMP_COMPRA_MAX;
     return '<div class="card"><h2>⚡ Intendência</h2><div class="info">Troque comida por ímpeto (+' + IMP_COMPRA_QT + ' por compra). O preço sobe a cada compra e o limite é de ' + IMP_COMPRA_MAX + ' por dia. Compras hoje: <b>' + n + '/' + IMP_COMPRA_MAX + '</b></div>' +
-      '<button class="' + (fim ? 'sec' : 'prim') + '" ' + (fim ? 'disabled' : '') + ' onclick="comprarImpeto()">' + (fim ? 'Limite de hoje atingido' : '⚡ +' + IMP_COMPRA_QT + ' ímpeto · ' + custoImpeto() + ' ' + RI("comida")) + '</button></div>';
+      '<button class="' + (fim ? 'sec' : 'prim') + '" ' + (fim ? 'disabled' : '') + ' onclick="comprarImpeto()">' + (fim ? 'Limite de hoje atingido' : '⚡ +' + IMP_COMPRA_QT + ' ímpeto · ' + custoImpeto() + ' ' + RI("comida")) + '</button></div>' + cardMarra();
+  }
+  function cardMarra() {
+    const n = comprasMarHoje(), fim = n >= MAR_COMPRA_MAX;
+    return '<div class="card"><h2>💪 Marra</h2><div class="info">Troque comida por Marra, a energia dos assaltos (+' + MAR_COMPRA_QT + ' por compra, metade do preço do ímpeto). O preço sobe a cada compra e o limite é de ' + MAR_COMPRA_MAX + ' por dia. Compras hoje: <b>' + n + '/' + MAR_COMPRA_MAX + '</b></div>' +
+      '<button class="' + (fim ? 'sec' : 'prim') + '" ' + (fim ? 'disabled' : '') + ' onclick="comprarMarra()">' + (fim ? 'Limite de hoje atingido' : '💪 +' + MAR_COMPRA_QT + ' Marra · ' + custoMarra() + ' ' + RI("comida")) + '</button></div>';
   }
   function telaPavilhao() {
     const pacotes = [["🌾", "Pacote Básico", "Insumos para a campanha"], ["📦", "Pacote Grande", "Mais insumos, melhor custo"], ["🚛", "Carregamento", "O maior estoque"]];
@@ -5611,7 +5645,11 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
         '<div class="raio">' + ICO.raio + '</div>' +
         '<div class="hud-tx"><span class="hud-rot">ÍMPETO <b>' + im.v + '</b><u>/' + max + '</u></span>' +
         '<div class="hud-bar imp"><i style="width:' + pImp.toFixed(1) + '%"></i></div>' +
-        '<em id="hud-imp-t"></em></div></div>';
+        '<em id="hud-imp-t"></em></div></div>' +
+      '<div class="hud-marra' + (estado.assEn.v <= 0 ? ' vazio' : '') + '" onclick="infoMarra()">' +
+        '<div class="hud-tx"><span class="hud-rot">💪 MARRA <b id="hud-mar-v">' + estado.assEn.v + '</b><u>/' + aeMax() + '</u></span>' +
+        '<div class="hud-bar mar"><i id="hud-mar-b" style="width:' + Math.min(100, estado.assEn.v / aeMax() * 100).toFixed(1) + '%"></i></div>' +
+        '<em id="hud-mar-t"></em></div></div>';
     atualizarHudImpeto();
     ["comida", "municao", "materiais"].forEach(k => {
       const e = document.getElementById("est-" + k);
@@ -5623,7 +5661,15 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     if (!t) return;
     const ms = impMsRestante();
     t.textContent = ms > 0 ? "+1 em " + fmtMs(ms) : "Cheio";
+    const mt = document.getElementById("hud-mar-t");
+    if (mt) {
+      aeAtualizar();
+      const v = document.getElementById("hud-mar-v"), b = document.getElementById("hud-mar-b");
+      if (v) v.textContent = estado.assEn.v; if (b) b.style.width = Math.min(100, estado.assEn.v / aeMax() * 100).toFixed(1) + "%";
+      mt.textContent = estado.assEn.v < aeMax() ? "+1 em " + fmtMs(aeMs()) : "Cheia";
+    }
   }
+  function infoMarra() { avisar("💪 Marra é a energia dos Assaltos: " + estado.assEn.v + "/" + aeMax() + (estado.assEn.v < aeMax() ? " · +1 em " + fmtMs(aeMs()) : " (cheia)") + ". Não gasta o ímpeto."); }
   // estoque de recursos (fica no Depósito)
   function htmlEstoque() {
     const r = estado.recursos;
