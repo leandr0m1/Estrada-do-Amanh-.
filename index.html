@@ -1403,6 +1403,7 @@
     // todos do mesmo tamanho na tela (o parâmetro esc antigo é ignorado); chefes zumbi são 18% maiores
     const altU = (a.altReal && a.altReal[linha]) || a.alt[linha];
     esc = ALVO_ALT * (boss ? ESC_CHEFE : 1) / altU;
+    if (atlas === "cm") esc *= 0.55;   // cachorro: bem menor que as pessoas
     if (atlas === "y" && linha === 1) esc *= 0.6;   // o rastejante é largo e baixo (30% menor que o padrão anterior)
     u.spr = { a: atlas, linha: linha, esc: esc, idleCol: 0, flip: u.tipo === "zumbi" };
     u.r = Math.max(14, Math.round(altU * esc / 2));
@@ -2897,7 +2898,8 @@
   // monta os 5 rivais: jogadores online primeiro (os mais próximos dos seus troféus, fora da espera de 8 h); bots completam
   function gerarOponentes(manter) {
     const A = estado.assalto; if (!A.bloq) A.bloq = {};
-    const fixos = manter || [], falta = 5 - fixos.length;
+    // se os 5 já estão vencidos (rodada completa que não reiniciou), começa uma rodada nova
+    const fixos = manter && manter.length < 5 ? manter : [], falta = 5 - fixos.length;
     const antes = (A.ops || []).map(o => o.pi).concat(fixos.map(o => o.pi));
     const usados = fixos.map(o => o.uid);
     let on = [];
@@ -3036,7 +3038,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     normalizarGrupo(); normalizarDefesa();
     const A = estado.assalto;
     if (!A.bloq) A.bloq = {};
-    if (!A.ops || A.ops.length !== 5 || !A.ops[0] || A.ops[0].fixo !== 2) gerarOponentes();
+    if (!A.ops || A.ops.length !== 5 || !A.ops[0] || A.ops[0].fixo !== 2 || A.ops.every(o => o.feito)) gerarOponentes();
     const liga = ligaDe(A.trofeus), prox = LIGAS.find(l => l.min > A.trofeus), pct = prox ? Math.round((A.trofeus - liga.min) / (prox.min - liga.min) * 100) : 100;
     const grupo = grupoValido(), meuPoder = poderEquipe(grupo), def = defesaIdx();
     const chips = (ids) => ids.length ? '<div class="as-chips">' + ids.map(id => miniRet(id, 34)).join('') + '</div>' : '<div class="info">Ninguém escolhido.</div>';
