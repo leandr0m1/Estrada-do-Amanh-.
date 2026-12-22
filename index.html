@@ -3019,7 +3019,20 @@
   function telaAssalto() {
     onlineGancho();
     const abas = '<div class="as-abas"><button class="' + (assaltoAba === "combate" ? "on" : "") + '" onclick="abaAssalto(\'combate\')">⚔️ Combate</button><button class="' + (assaltoAba === "ranking" ? "on" : "") + '" onclick="abaAssalto(\'ranking\')">🏆 Ranking</button></div>';
-    return '<div class="as-tela">' + abas + (assaltoAba === "ranking" ? telaRanking() : telaCombate()) + '</div>';
+    const corpo = () => assaltoAba === "ranking" ? telaRanking() : telaCombate();
+    let c, erro = "";
+    // se o save tiver algo estranho (rivais/grupo/defesa quebrados), repara por etapas em vez de travar a tela
+    const A = estado.assalto, etapas = [
+      () => {},
+      () => { A.ops = []; },
+      () => { A.ops = []; A.defesa = []; A.bloq = {}; },
+      () => { A.ops = []; A.defesa = []; A.bloq = {}; estado.grupo = []; A.trR = {}; }
+    ];
+    for (let i = 0; i < etapas.length; i++) {
+      try { etapas[i](); c = corpo(); if (i) salvar(); break; } catch (e) { erro = e && e.message ? e.message : String(e); c = null; }
+    }
+    if (c == null) c = '<div class="card"><h2>⚠️ Erro no Assalto</h2><div class="info">Não foi possível montar esta tela (' + esc(erro) + '). Mande um print disso para o criador.</div></div>';
+    return '<div class="as-tela">' + abas + c + '</div>';
   }
 const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 * 1000;
   function reforcoHtml() {
@@ -3069,15 +3082,22 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
   }
 
   function iniciarAssalto(k) {
-    if (batalha) return;
+    if (batalha) {
+      // combate já terminado que ficou preso na memória: fecha e segue; se ainda está rolando, só avisa
+      if (batalha.titulo) { try { sairBatalha(); } catch (e) { batalha = null; } }
+      else { avisar("Há um combate em andamento."); return; }
+      if (batalha) return;
+    }
     const A = estado.assalto, op = A.ops[k];
-    if (!op || op.feito) return;
+    if (!op || op.feito) { avisar("Esse rival não está disponível. Abra o Assalto de novo."); return; }
     if (travaDe(op.uid)) { avisar(op.nome + " está em espera: " + fmtH(travaDe(op.uid) - Date.now()) + "."); return; }
-    normalizarGrupo();
-    const aptos = grupoValido();
+    let aptos;
+    try { normalizarGrupo(); aptos = grupoValido(); } catch (err) { estado.grupo = []; try { normalizarGrupo(); aptos = grupoValido(); } catch (e2) { avisar("⚠️ Erro no grupo (" + (e2 && e2.message ? e2.message : e2) + "). Abra Editar grupo e escolha de novo."); return; } }
     if (!aptos.length) { avisar("Escolha pelo menos um sobrevivente (com vida) para atacar."); return; }
     if (op.online && aptos.length < 3) { avisar("Para atacar jogadores, o grupo precisa ter de 3 a 5 personagens."); return; }
     if (!aeGastar(AE_CUSTO)) return;
+    const bloqAntes = A.bloq ? A.bloq[op.uid] : undefined;
+    try {
     if (op.online) { if (!A.bloq) A.bloq = {}; A.bloq[op.uid] = Date.now() + ASSALTO_ESPERA; }   // 8 h de espera por jogador atacado
     salvar(); fecharModal();
     const { surv, bonusAtk, curaRod, lids } = criarAliados(aptos);
@@ -3105,6 +3125,15 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     desenhar();
     if (typeof window !== "undefined" && window.scrollTo) window.scrollTo(0, 0);
     proximoJogador();
+    } catch (err) {
+      // não deixa o assalto "comer" a Marra nem a espera se algo der errado ao abrir o combate
+      batalha = null; try { telaCheia(false); } catch (e2) {}
+      estado.assEn.v += AE_CUSTO;
+      if (op.online) { if (bloqAntes === undefined) delete A.bloq[op.uid]; else A.bloq[op.uid] = bloqAntes; }
+      estado.equipe = estado.equipe.filter(s => !s.convidado);
+      salvar(); mostrarRecursos(); try { abaAtual = "assalto"; desenhar(); } catch (e3) {}
+      avisar("⚠️ Não foi possível abrir o assalto (" + (err && err.message ? err.message : err) + "). Sua Marra foi devolvida.");
+    }
   }
 
   function terminarAssalto(res) {
