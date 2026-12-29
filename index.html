@@ -5016,6 +5016,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     totJog.busy = false;
     if (totJog.n && abaAtual === "opcoes") desenhar();
   }
+  const VERSAO_JOGO = "2.20";
   function telaOpcoes() {
     totalCarregar();
     return '<div class="card"><h2>⚙️ Opções</h2>' +
@@ -5031,7 +5032,8 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
       '<div class="card"><h2>🔐 Conta e backup</h2><div class="info">' + (nuvem.email ? '☁️ Backup ativo: <b>' + esc(nuvem.email) + '</b>' : onlineDisponivel() ? 'Sem backup na nuvem: se você limpar o navegador, trocar de celular ou esquecer a senha, perde o progresso.' : 'Seu progresso fica salvo só neste aparelho.') + ((perfilDados() || {}).fraca ? '<br><b style="color:#ffb74d">⚠️ Sua senha é fraca. Troque por uma com 8+ caracteres, letras e números.</b>' : '') + '</div>' +
       (onlineDisponivel() ? '<button class="sec" onclick="abrirNuvem()">☁️ Backup na nuvem</button>' : '') + '<button class="sec" onclick="abrirTrocarSenha()">🔑 Trocar senha</button></div>' +
       '<div class="card"><h2>Zona de perigo</h2><div class="info">Apaga todo o progresso deste jogador, neste aparelho.</div>' +
-      '<button class="sec" onclick="reiniciar()">🗑️ Apagar progresso</button></div>';
+      '<button class="sec" onclick="reiniciar()">🗑️ Apagar progresso</button></div>' +
+      '<div class="info" style="text-align:center;opacity:.7;margin:10px 0 4px">v:' + VERSAO_JOGO + '</div>';
   }
 
   // ---------- Garagem ----------
