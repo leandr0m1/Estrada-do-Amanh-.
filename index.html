@@ -2218,6 +2218,7 @@
     if (!e.assEn || typeof e.assEn.v !== "number") e.assEn = { v: 6, t: Date.now() };
     if (!e.imp || typeof e.imp.v !== "number") e.imp = { v: 15 + (e.jogador.nivel - 1), t: Date.now() };
     if (!e.revistas || typeof e.revistas !== "object") e.revistas = {};
+    if (!e.presenteRev) { e.presenteRev = true; ["rq1", "rq2", "rq3", "ra1", "ra2", "ra3"].forEach(id => { e.revistas[id] = (e.revistas[id] || 0) + 1; }); }   // presente de teste: 1 de cada
     if (!e.garagem) e.garagem = { pecas: {}, veiculo: false };
     if (!e.garagem.pecas) e.garagem.pecas = {};
     if (typeof e.garagem.moto !== "boolean") e.garagem.moto = false;
@@ -2915,7 +2916,7 @@
     const tem = REVISTAS_ORDEM.filter(id => revQ(id) > 0), sel = estado.revSel && revQ(estado.revSel) > 0 ? estado.revSel : null;
     let h = '<div class="card"><h2>📚 Revistas de treino</h2>';
     if (!tem.length) return h + '<div class="info">Você não tem revistas. Quadrinhos e revistas antigas caem (raramente) ao vencer fases do capítulo 5 em diante. Cada uma reduz o tempo de um treino.</div></div>';
-    h += '<div class="info">Escolha uma revista: ela é usada no <b>próximo treino</b> que você começar.' + (sel ? '<br>Selecionada: <b>' + REVISTAS[sel].nome + '</b> (-' + Math.round(REVISTAS[sel].boost * 100) + '% do tempo).' : '') + '</div><div class="pc-grid">';
+    h += '<div class="info">1) Toque numa revista para selecioná-la. 2) Mais abaixo, em <b>Escolher quem treina</b>, toque em Treinar: a revista é gasta e o tempo diminui.' + (sel ? '<br>Selecionada: <b>' + REVISTAS[sel].nome + '</b> (-' + Math.round(REVISTAS[sel].boost * 100) + '% do tempo).' : '') + '</div><div class="pc-grid">';
     tem.forEach(id => {
       h += '<button class="pc' + (id === sel ? ' sel' : '') + '" onclick="revEscolher(\'' + id + '\')">' + revImgH(id, "pc-i") + '<small>-' + Math.round(REVISTAS[id].boost * 100) + '%</small><b>' + revQ(id) + '</b></button>';
     });
@@ -5727,7 +5728,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     totJog.busy = false;
     if (totJog.n && abaAtual === "opcoes") desenhar();
   }
-  const VERSAO_JOGO = "2.52";
+  const VERSAO_JOGO = "2.53";
   function telaOpcoes() {
     totalCarregar();
     return '<div class="card"><h2>⚙️ Opções</h2>' +
@@ -8236,7 +8237,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
 
   function telaTreino() {
     const casa = estado.casa;
-    let h = '<div class="card">' +
+    let h = htmlRevistas() + '<div class="card">' +
       '<h2>🏠 Casa de Treinamento <small>Nv ' + casa.nivel + '/' + NIVEL_MAX_CASA + '</small></h2>' +
       '<div class="info">Vagas: ' + estado.treinos.length + '/' + vagas() + ' · ' + RI("comida") + ' Comida: <b id="est-comida">' + estado.recursos.comida + '</b></div>' +
       '<div class="info">Treino mais rápido: -' + (10 * (casa.nivel - 1)) + '% de tempo</div>';
@@ -8269,7 +8270,6 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     }
     h += '</div>';
 
-    h += htmlRevistas();
     h += '<div class="card"><h2>Escolher quem treina</h2>';
     estado.equipe.forEach((s, i) => {
       const v = visual(i);
