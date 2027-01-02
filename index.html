@@ -3510,6 +3510,16 @@
   };
   const CEN_SEMTEXTO = ["estadio", "gelo", "rio", "base", "trem", "porto", "mina", "pesca", "templo", "favela", "antartica"];   // podem ser espelhadas à vontade
   const CEN_HUMANOS = ["estadio", "rio", "super", "cidade", "base", "posto", "trem", "sucata", "viaduto", "estrada", "metro", "porto", "usina", "templo", "favela", "deserto", "japao"];   // sem as de neve
+  // capítulos 6 em diante: fundos por tema do capítulo, girando entre as fotos (as que não têm texto grande alternam espelhadas)
+  const CEN_CAP = { 6: ["porto", "pesca", "usina", "sucata"], 7: ["sucata", "posto", "super", "estrada"], 8: ["usina", "mina", "deserto", "tunel"], 9: ["base", "estadio", "cidade", "trem"],
+    10: ["mina", "tunel", "mina", "tunel"], 11: ["antartica", "gelo", "base"], 12: ["metro", "tunel", "trem"], 13: ["rio", "estrada", "pesca", "viaduto"], 14: ["cidade", "base", "posto", "viaduto"],
+    15: ["viaduto", "estrada", "mina", "deserto"], 16: ["estadio", "cidade", "super", "posto"], 17: ["estrada", "viaduto", "trem", "deserto"], 18: ["sucata", "cidade", "usina", "posto"],
+    19: ["porto", "pesca", "deserto", "templo"], 20: ["cidade", "viaduto", "metro", "super"], 21: ["porto", "pesca", "trem", "base"], 22: ["cidade", "deserto", "viaduto", "estrada"], 23: ["usina", "trem", "sucata", "posto"] };
+  function cenNovo(n) {
+    const c = capDe(n), j = n - capOff(c) - 1, l = CEN_CAP[c] || ["cidade", "estrada", "viaduto", "posto"];
+    const k = l[j % l.length];
+    return k + (CEN_SEMTEXTO.indexOf(k) >= 0 && Math.floor(j / l.length) % 2 === 1 ? "!" : "");
+  }
   function imagemCenario(b) {
     let k = null;
     let px = 0.5;
@@ -3518,7 +3528,7 @@
       if (!b.cenHum) { const kk = CEN_HUMANOS[Math.floor(Math.random() * CEN_HUMANOS.length)]; b.cenHum = { k: kk, flip: CEN_SEMTEXTO.indexOf(kk) >= 0 && Math.random() < 0.5, px: 0.1 + Math.random() * 0.8 }; }
       k = b.cenHum.k + (b.cenHum.flip ? "!" : ""); px = b.cenHum.px;
     }
-    else k = CEN_FASE[b.num];
+    else k = CEN_FASE[b.num] || cenNovo(b.num);
     const flip = !!k && k.slice(-1) === "!";
     if (flip) k = k.slice(0, -1);
     const im = k && CEN_IMG[k];
@@ -5717,7 +5727,7 @@ const REFORCO_CUSTO = { materiais: 300, municao: 100 }, REFORCO_MS = 24 * 3600 *
     totJog.busy = false;
     if (totJog.n && abaAtual === "opcoes") desenhar();
   }
-  const VERSAO_JOGO = "2.51";
+  const VERSAO_JOGO = "2.52";
   function telaOpcoes() {
     totalCarregar();
     return '<div class="card"><h2>⚙️ Opções</h2>' +
