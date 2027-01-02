@@ -1,4 +1,4 @@
-const V = "eda-2.38";
+const V = "eda-2.41";
 const AS = "eda-assets";   // arquivos a-*.webp/mp3 têm o nome ligado ao conteúdo: nunca mudam, ficam guardados entre versões
 const ARQ = ["./", "./index.html", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./baja.html"];
 const ehAsset = u => /\/a-[0-9a-f]{10}\.[a-z0-9]+$/.test(new URL(u).pathname);
